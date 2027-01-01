@@ -8,6 +8,7 @@ precision highp float;
 precision highp int;
 precision highp sampler2D;
 precision highp sampler2DShadow;
+precision highp sampler2DArray;
 `;
 
   /* everything the lit shaders share */
@@ -19,27 +20,28 @@ uniform sampler2D uNoise;
 uniform sampler2DShadow uSh0, uSh1;
 uniform mat4 uShM0, uShM1;
 uniform vec4 uShP;    /* near texel (m), far texel (m), 1/map size, on */
+/* nine looks in a tent: an edge comes out soft and even, without steps */
 float tap(sampler2DShadow s, vec3 c, float t){
-  float r = texture(s, c) * 2.;
-  r += texture(s, c + vec3( t*1.1,  t*.5, 0.));
-  r += texture(s, c + vec3(-t*.5,  t*1.1, 0.));
-  r += texture(s, c + vec3(-t*1.1, -t*.5, 0.));
-  r += texture(s, c + vec3( t*.5, -t*1.1, 0.));
-  return r / 6.;
+  float r = texture(s, c) * 4. + (texture(s, c + vec3(t, 0., 0.)) + texture(s, c - vec3(t, 0., 0.)) + texture(s, c + vec3(0., t, 0.)) + texture(s, c - vec3(0., t, 0.))) * 2.;
+  return (r + texture(s, c + vec3(t, t, 0.)) + texture(s, c + vec3(-t, t, 0.)) + texture(s, c + vec3(t, -t, 0.)) + texture(s, c + vec3(-t, -t, 0.))) / 16.;
 }
 float shadowAt(vec3 P, vec3 N){
   if (uShP.w < .5) return 1.;
-  vec3 a = (uShM0 * vec4(P + N * uShP.x * 1.8, 1.)).xyz;
+  /* the more the light grazes a surface, the farther it is lifted off it before looking, or it would shade itself in stripes */
+  float nl = dot(N, uSunDir), lift = 1. + 2.3 * sqrt(max(0., 1. - nl * nl));
+  vec3 a = (uShM0 * vec4(P + N * uShP.x * lift, 1.)).xyz;
   vec2 q = abs(a.xy - .5);
   float e = max(q.x, q.y), s0 = 1., w = 1.;
-  if (e < .48 && a.z < 1.) { s0 = tap(uSh0, a, uShP.z * 1.3); w = smoothstep(.36, .48, e); if (w <= 0.) return s0; }
+  if (e < .48 && a.z < 1.) { s0 = tap(uSh0, a, uShP.z * 1.4); w = smoothstep(.36, .48, e); if (w <= 0.) return s0; }
   if (uShP.y <= 0.) return mix(s0, 1., w);
-  vec3 b = (uShM1 * vec4(P + N * uShP.y * 1.8, 1.)).xyz;
+  vec3 b = (uShM1 * vec4(P + N * uShP.y * lift, 1.)).xyz;
   q = abs(b.xy - .5);
   e = max(q.x, q.y);
-  float s1 = e < .49 && b.z < 1. ? mix(tap(uSh1, b, uShP.z), 1., smoothstep(.38, .49, e)) : 1.;
+  float s1 = e < .49 && b.z < 1. ? mix(tap(uSh1, b, uShP.z * 1.4), 1., smoothstep(.38, .49, e)) : 1.;
   return mix(s0, s1, w);
 }
+/* for stone and ground, which let no light through: a side that turns away from the sun is dark, whatever its grain does */
+float shadowOn(vec3 P, vec3 N){ float k = smoothstep(-.03, .12, dot(N, uSunDir)); return k > 0. ? k * shadowAt(P, N) : 0.; }
 vec3 horizon(vec3 v){
   float s = max(dot(v, uSunDir), 0.);
   return mix(uFogCol, uFogSun, pow(s, 9.) * .62 + pow(s, 2.5) * .16);
@@ -88,6 +90,25 @@ vec3 grassCol(vec2 p){
 }
 `;
 
+  /* the grain of stone, see S.grain. Four kinds lie on top of each other in uStone: 0 weathered granite, 1 split and broken, 2 in layers, 3 pitted.
+     In each, rg is which way the surface leans, b how high it lies, a its tone. A point in the world is looked up from three sides, so nothing ever stretches */
+  const STONE = `
+uniform sampler2DArray uStone;
+struct Grain { vec3 lean; float high; float tone; };
+Grain grain(vec3 q, vec3 w, float side, float top){
+  vec4 x = texture(uStone, vec3(q.zy, side)), y = texture(uStone, vec3(q.xz + .37, top)), z = texture(uStone, vec3(q.xy + .71, side));
+  vec2 a = x.rg * 2. - 1., b = y.rg * 2. - 1., c = z.rg * 2. - 1.;
+  return Grain(vec3(0., a.y, a.x) * w.x + vec3(b.x, 0., b.y) * w.y + vec3(c.x, c.y, 0.) * w.z, x.b * w.x + y.b * w.y + z.b * w.z, x.a * w.x + y.a * w.y + z.a * w.z);
+}
+/* the same for a place in the shader that not every pixel gets to: how fast q changes has to be handed in */
+Grain grainAt(vec3 q, vec3 w, float side, float top, vec3 dx, vec3 dy){
+  vec4 no = vec4(.5), x = w.x > .05 ? textureGrad(uStone, vec3(q.zy, side), dx.zy, dy.zy) : no, y = w.y > .05 ? textureGrad(uStone, vec3(q.xz + .37, top), dx.xz, dy.xz) : no, z = w.z > .05 ? textureGrad(uStone, vec3(q.xy + .71, side), dx.xy, dy.xy) : no;
+  vec2 a = x.rg * 2. - 1., b = y.rg * 2. - 1., c = z.rg * 2. - 1.;
+  return Grain(vec3(0., a.y, a.x) * w.x + vec3(b.x, 0., b.y) * w.y + vec3(c.x, c.y, 0.) * w.z, x.b * w.x + y.b * w.y + z.b * w.z, x.a * w.x + y.a * w.y + z.a * w.z);
+}
+vec3 sides(vec3 n){ vec3 w = n * n; w *= w; w *= w; return w / (w.x + w.y + w.z); }
+`;
+
   const S = HM.shaders = {};
 
   /* ---------------- terrain ---------------- */
@@ -97,10 +118,11 @@ layout(location=1) in vec4 aNor;
 uniform mat4 uVP;
 out vec3 vP; out vec3 vN;
 void main(){ vP = aPos; vN = aNor.xyz; gl_Position = uVP * vec4(aPos, 1.); }`,
-  HEAD + ENV + HGT + GROUND + `
+  HEAD + ENV + HGT + GROUND + STONE + `
+uniform vec4 uCliff;     /* the stone under the grass: which grain, tiles a meter, how deep, bands */
 in vec3 vP; in vec3 vN; out vec4 o;
 void main(){
-  vec3 N = normalize(vN), V = normalize(uCam - vP);
+  vec3 N = normalize(vN), V = normalize(uCam - vP), px = dFdx(vP), py = dFdy(vP), lean = vec3(0.);
   float dist = length(uCam - vP);
   vec2 p = vP.xz;
   vec4 sp = texture(uSplat, p * uHp.z + .5);
@@ -116,9 +138,13 @@ void main(){
     float tone = fract(sin(dot(id, vec2(12.99, 78.23))) * 43758.5);
     cut = smoothstep(.07, .015, e) * smoothstep(45., 12., dist);
     vec3 slab = mix(uG[3], uG[4], .25 + tone * .3) * (.66 + .4 * fine + .22 * n2.g) * (.9 + .2 * fract(tone * 7.3));
-    slab = mix(slab, uG[1] * .8, smoothstep(.5, .78, n2.r * .7 + n1.g * .5));
+    vec4 st = textureGrad(uStone, vec3(p * .46 + tone, 0.), px.xz * .46, py.xz * .46); slab *= (.45 + 1.1 * st.a) * mix(.55, 1.12, smoothstep(.15, .6, st.b));
+    slab = mix(slab, uG[1] * .8, smoothstep(.5, .78, n2.r * .7 + n1.g * .5 - (st.b - .5) * .3));
+    vec2 to = (fract(g) - .5) * 2.; lean = (vec3(st.r - .5, 0., st.g - .5) * 1.7 + vec3(pow(abs(to.x), 14.) * sign(to.x), 0., pow(abs(to.y), 10.) * sign(to.y)) * .7) * step(.07, tone) * smoothstep(.3, .7, sp.r);      /* each slab is worn round at its rim */
     dirt = mix(slab, uG[2] * .55, cut * .85);
-    path *= uLand.z * step(.07, tone);
+    /* where a slab is gone, earth and grass fill the bed it lay in, darker along the rim of its neighbours */
+    float gone = step(tone, .07); c *= 1. - .5 * gone * path * smoothstep(.26, .02, e); dirt = mix(dirt, uG[2] * (.5 + .55 * fine) * smoothstep(-.06, .14, e), gone);
+    path *= uLand.z * mix(1., smoothstep(.4, .62, n3.g * .55 + n2.b * .45 + smoothstep(.24, .02, e) * .3), gone);
   }
   if (uLand.w > 0.) {          /* mud that dried out and split open */
     float k = smoothstep(2.1, .5, vP.y - uTerr.z) * uLand.w * smoothstep(40., 14., dist), cr = min(abs(n3.g - .5), abs(texture(uNoise, p * .57 + .2).b - .5));
@@ -130,11 +156,16 @@ void main(){
     dirt = mix(dirt, uG[2] * vec3(1.5, 1.45, 1.5), smoothstep(.56, .74, n1.a) * .7);
   }
   c = mix(c, dirt, path);
-  float st = .5 + .5 * sin(vP.y * 1.35 + n1.r * 5. + n2.g * 1.2);
+  float st = .5 + .3 * sin(vP.y * 1.35 + n1.r * 2.4 + n2.g * .5) + .2 * sin(vP.y * 3.7 + n1.g * 2. + n2.r * .6);
   vec3 rock = mix(uG[4], uG[3], mix(n2.r * .7 + n1.g * .3, st, uTerr.y)) * (.72 + .5 * fine);
   float slope = smoothstep(uTerr.w + .1, uTerr.w - .08, N.y + (n2.g - .5) * .18);
   slope = max(slope, sp.g);
   float icy = 0.;
+  if (slope > .01) {          /* bare rock: the same grain as the stones that lie around, and once more much larger, so that a cliff has shape from afar */
+    vec3 w = sides(N), q = vP * uCliff.y, Q = vP * uCliff.y * .23 + n1.r * .05; Grain g = grainAt(q, w, uCliff.x, uCliff.x == 2. ? 0. : uCliff.x, px * uCliff.y, py * uCliff.y), G = grainAt(Q, w, uCliff.x, uCliff.x == 2. ? 0. : uCliff.x, px * uCliff.y * .23, py * uCliff.y * .23);
+    float band = mix(1., .6 + .8 * texture(uNoise, vec2(vP.x * .006 + vP.z * .007, vP.y * .17 + n1.g * .12)).r, uCliff.w * (1. - w.y)), near = smoothstep(150., 50., dist);
+    rock *= (.5 + .5 * G.tone + .5 * mix(.5, g.tone, near)) * mix(.5, 1.12, smoothstep(.15, .6, G.high)) * mix(1., mix(.62, 1.1, smoothstep(.12, .6, g.high)), near) * band; lean = mix(lean, (G.lean * 1.15 + g.lean * near) * uCliff.z, min(1., slope * 1.5));
+  }
   if (uLand.y > 0.) {          /* the face of a glacier: blue where it is deep, white where it weathers, in layers and streaks */
     icy = smoothstep(uLand.y - 7., uLand.y + 7., vP.z + (n1.r - .5) * 18.) * smoothstep(.95, .72, N.y);
     vec4 k = texture(uNoise, vec2((p.x + p.y * .4) * .09, vP.y * .018)), k2 = texture(uNoise, vec2((p.x - p.y * .3) * .33, vP.y * .05));
@@ -149,8 +180,8 @@ void main(){
   c = mix(c, uG[6] * (.9 + .16 * n2.g), sn);
   vec3 b = vec3(n3.g - .5, 0., n3.a - .5) * mix(.55, .0, smoothstep(10., 45., dist));
   b += vec3(n2.g - .5, 0., n2.a - .5) * .35;
-  N = normalize(N + b * (1. - sn * .55));
-  float sh = shadowAt(vP, normalize(vN)) ;
+  N = normalize(N + b * (1. - sn * .55) * (1. - slope * .8) + lean * (1. - sn * .8) * (1. - wet * .6));
+  float sh = shadowOn(vP, normalize(vN));
   float baked = mix(1., sp.b, smoothstep(26., 70., dist) * .85 + .15);
   float under = smoothstep(uTerr.z + .02, uTerr.z - 1.6, vP.y);
   c *= 1. - under * .6;
@@ -201,7 +232,7 @@ vec3 bark(vec3 alb, vec4 L){
     float m = texture(uNoise, vec2(a * 2., L.y * 1.7)).a, s = texture(uNoise, vec2(a * 3., L.y * .21)).r;
     return mix(alb * (.8 + .4 * s), vec3(.035, .03, .028), smoothstep(.62, .7, m) * .9);
   }
-  float m = texture(uNoise, vec2(a * 3., L.y * .07)).a * .62 + texture(uNoise, vec2(a * 9., L.y * .26 + .37)).r * .48;
+  float u = a * 3. + length(L.xz) * .46, m = texture(uNoise, vec2(u, L.y * .07)).a * .62 + texture(uNoise, vec2(u * 3., L.y * .26 + .37)).r * .48;      /* the ridges of roots that reach out run along with those of the trunk */
   return alb * (.42 + 1.1 * smoothstep(.3, .78, m));
 }
 `;
@@ -233,6 +264,67 @@ void main(){
   alb = mix(alb, uSnowC, sn);
   float sh = shadowAt(vP, N);
   vec3 c = light(alb, N, V, sh, .62 + .38 * clamp(N.y * .5 + .6, 0., 1.), leaf * uMat.w * (1. - sn), uMat.y + sn * .1, .35);
+  o = vec4(fog(c, vP), 1.);
+}`;
+  /* stone: the same placing as a plant, and the grain of the rock over it. uSkin: which grain, tiles a meter, how deep, how much grows or lies on top;
+     uOver: its colour; uWear: spots of lichen, bands, streaks of rain, a damp foot. Signs are cut in where a mesh says so (aUV, see rocks.js) */
+  const stoneV = melt => HEAD + VEGV + (melt ? MELT + 'uniform vec3 uCam;' : '') + `
+out vec3 vP; out vec3 vN; out vec4 vC; out float vTint; out vec4 vL; out vec2 vU; out vec3 vO; out vec3 vM; out vec2 vY; flat out float vPick;
+void main(){
+  vP = ${PLACE(melt)};
+  vN = vec3(aNor.x * iB.x + aNor.z * iB.y, aNor.y, -aNor.x * iB.y + aNor.z * iB.x);
+  vC = aCol; vTint = iB.z; vL = vec4(vP - iA.xyz, aNor.w); vU = vec2(1. / iA.w, 1. / (iA.w * iB.w)); vPick = floor(clamp(iB.z * .5 + .5, 0., .99) * 4.);
+  vO = aPos * vec3(iA.w, iA.w * iB.w, iA.w); vM = aNor.xyz; vY = iB.xy;
+  gl_Position = uVP * vec4(vP, 1.);
+}`;
+  const STONEF = HEAD + ENV + STONE + `
+uniform vec4 uTerr, uMat, uSkin, uWear, uBlock;      /* uBlock: a wall built of stones: how high and how long they are, and how deep the joints */
+uniform vec3 uSnowC, uOver;
+uniform vec4 uSign;      /* signs cut into it: 1 a standing stone, 2 a tiger; how deep; how tall the thing is */
+uniform sampler2D uSigns;
+in vec3 vP; in vec3 vN; in vec4 vC; in float vTint; in vec4 vL; in vec2 vU; in vec3 vO; in vec3 vM; in vec2 vY; flat in float vPick; out vec4 o;
+/* q: a spot on the model itself. Comes back as the place to look at in the picture of signs, and how sure it is that there should be any */
+vec3 where(vec3 q){
+  if (uSign.x < 1.5) { float back = step(vM.z, 0.), n = mod(vPick + back * 2., 4.); vec2 u = vec2(.5 + q.x * (1. - 2. * back) / 1.14, (uSign.z * .9 - q.y) / 2.28); return vec3((n + clamp(u.x, .01, .99)) * .25, clamp(u.y, .01, .99) * .5, smoothstep(.55, .8, abs(vM.z)) * smoothstep(.0, .04, min(min(u.x, 1. - u.x), min(u.y, 1. - u.y)))); }
+  if (q.y > 3.46 && q.z > -.1) return vec3(vec2(.375, .5) + clamp(vec2(abs(q.x) / .64, (4.5 - q.y) / 1.08), .01, .99) * .25, smoothstep(0., .1, q.y - 3.46) * smoothstep(.96, .8, q.z + .3 * step(.3, abs(q.x))));
+  float a = atan(abs(q.x), -(q.z - mix(-.72, .2, smoothstep(1.8, 3.1, q.y)))) / 3.14159; return vec3(clamp(a, .005, .995) * .375, .5 + clamp((3.5 - q.y) / 2.3, .01, .99) * .5, smoothstep(1.34, 1.5, q.y) * smoothstep(3.46, 3.3, q.y));
+}
+void main(){
+  vec3 N0 = normalize(vN), V = normalize(uCam - vP), alb = vC.rgb * vC.rgb;
+  if (vL.w < -.2) { o = vec4(fog(alb * (3.2 + .9 * sin(uTime * 1.7 + vP.x * 2. + vP.y * 3.)), vP), 1.); return; }
+  float dist = length(uCam - vP), steep = 1. - abs(N0.y);
+  Grain g = grain(vP * uSkin.y, sides(N0), uSkin.x, uSkin.x == 2. ? 0. : uSkin.x);
+  vec2 p = vP.xz + vP.yy * vec2(.7, .3);
+  vec4 wide = texture(uNoise, p * .11), fine = texture(uNoise, p * 1.3 + vP.y);
+  alb *= (.52 + .96 * g.tone) * mix(.5, 1.1, smoothstep(.12, .62, g.high)) * (.8 + .4 * wide.r) * (.9 + .2 * fine.b);
+  alb *= mix(vec3(1.), vec3(1. + vTint * .5, 1. + vTint * .12, 1. - vTint * .3), uMat.z);
+  if (uWear.y > 0.) { float b = texture(uNoise, vec2(vP.x * .013 + vP.z * .017, vP.y * .31 + wide.g * .1)).r; alb *= mix(1., .62 + .76 * b, uWear.y * steep); }
+  if (uWear.z > 0.) alb *= 1. - uWear.z * smoothstep(.42, .8, texture(uNoise, vec2((vP.x + vP.z) * .29 + wide.g * .22 + fine.r * .03, vP.y * .07 + wide.r * .2)).a * .75 + fine.g * .25) * steep * .6;
+  if (uWear.x > 0.) { float l = texture(uNoise, p * .83 + .4).a * .7 + fine.r * .3; alb = mix(alb, mix(vec3(.38, .41, .3), vec3(.46, .36, .15), step(.55, wide.b)) * (.7 + .5 * g.high), uWear.x * smoothstep(.6, .66, l) * smoothstep(-.2, .5, N0.y + .3)); }
+  vec3 worn = vec3(0.);
+  if (uBlock.x > 0.) {
+    vec3 m = abs(vM); bool up = m.y > max(m.x, m.z), x = m.x > m.z; vec2 b = up ? vO.xz : x ? vO.zy : vO.xy; float row = floor(b.y / uBlock.x); b.x += uBlock.y * (.5 * mod(row, 2.) + .2 * fract(row * .618));
+    vec2 c = vec2(floor(b.x / uBlock.y), row), f = vec2(fract(b.x / uBlock.y), fract(b.y / uBlock.x)), e = min(f, 1. - f) * uBlock.yx + (fine.rg - .5) * .03, s = sign(f - .5); float t = fract(sin(dot(c + (x ? 7. : up ? 3. : 0.), vec2(12.99, 78.23))) * 43758.5), d = min(e.x, e.y), fw = fwidth(b.x) + fwidth(b.y), by = smoothstep(95., 30., dist);
+    alb *= 1. + (t - .5) * .34 * by; alb *= 1. - .68 * uBlock.z * smoothstep(.042 + fw, .012, d) * by;
+    vec2 k = smoothstep(.11, .0, e) * s * uBlock.z * by * .8; vec3 l = up ? vec3(k.x, 0., k.y) : x ? vec3(0., k.y, k.x) : vec3(k.x, k.y, 0.); l += (vec3(t, fract(t * 7.3), fract(t * 13.7)) - .5) * .09 * by; worn = vec3(l.x * vY.x + l.z * vY.y, l.y, -l.x * vY.y + l.z * vY.x);
+  }
+  if (uSign.x > 0.) {          /* light falls into the cut from one side: which way its walls lean comes from how its depth changes around this spot */
+    vec3 q = vO * vU.xyx, u = where(q), dx = dFdx(vP), dy = dFdy(vP), a = cross(dy, N0), b = cross(N0, dx); vec2 ux = dFdx(u.xy), uy = dFdy(u.xy); float lod = max(0., log2(max(length(dFdx(q)), length(dFdy(q))) * 200.)), e = exp2(lod) * 1.3 / 1024., det = dot(dx, a), sg = det < 0. ? -1. : 1.;
+    vec2 k = textureLod(uSigns, u.xy, lod).rg, g2 = vec2(textureLod(uSigns, u.xy + vec2(e, 0.), lod).r - textureLod(uSigns, u.xy - vec2(e, 0.), lod).r, textureLod(uSigns, u.xy + vec2(0., e), lod).r - textureLod(uSigns, u.xy - vec2(0., e), lod).r) * -uSign.y * u.z / (2. * e);
+    if (max(length(ux), length(uy)) < .05) worn -= sg * (dot(g2, ux) * a + dot(g2, uy) * b) / max(abs(det), 1e-9) * smoothstep(70., 25., dist);
+    float d = k.x * u.z * (.75 + .35 * fine.r); if (uSign.x < 1.5) alb = mix(alb, vec3(.34, .062, .026) * (.55 + .7 * g.tone) * (.8 + .4 * wide.r), clamp(k.y * u.z * (.62 + .9 * (fine.g - .3)), 0., .94)); alb *= 1. - .6 * d;
+  }
+  /* damp earth clings to the foot */
+  alb *= 1. - uWear.w * .5 * smoothstep(.5, -.12, vL.y + (wide.g - .5) * .5);
+  vec3 N = normalize(N0 + g.lean * uSkin.z + worn);
+  float on = 0.;
+  if (uSkin.w > 0.) { on = clamp(smoothstep(.34, .8, N0.y * .78 + (wide.g - .5) * .9 + (fine.r - .5) * .35 - (g.high - .5) * .35 + uSkin.w * .3), 0., 1.) * min(1., uSkin.w * 1.6) * (1. - 2. * max(vL.w, 0.)); alb = mix(alb, uOver * (.55 + .7 * fine.b + .35 * fine.r), on); N = normalize(mix(N, N0 + vec3(fine.r - .5, 0., fine.g - .5) * .5, on * .6)); }
+  float sn = uTerr.x * smoothstep(.15, .62, N0.y + (wide.g - .5) * .5 + (g.high - .5) * .4);
+  if (uTerr.x < .95) sn *= smoothstep(.45, .8, wide.g * .6 + N0.y * .5);
+  alb = mix(alb, uSnowC, sn); N = normalize(mix(N, N0, sn * .7));
+  float sh = shadowOn(vP, N0), ao = (.62 + .38 * clamp(N.y * .5 + .6, 0., 1.)) * mix(.55 + .45 * smoothstep(.1, .6, g.high), 1., max(sn, on * .5));
+  vec3 c = light(alb, N, V, sh, ao, uMat.w, uMat.y * (1. - on) + sn * .1, (.22 + uMat.w) * min(1., .15 + 2.2 * max(alb.g, alb.r)));      /* dark stone in a cleft has no bright rim */
+  if (uWear.y < 0.) { float h = smoothstep(.4, .14, g.high + (fine.r - .5) * .12) * smoothstep(.42, .6, wide.g * .8 + wide.a * .2 + .16 * smoothstep(1.2, .0, vL.y)); c += vec3(3.4, .74, .07) * h * (.75 + .25 * sin(uTime * 1.3 + vP.x + vP.z * 1.7)); c += vec3(.5, .1, .015) * smoothstep(.45, .66, wide.g) * smoothstep(.62, .3, g.high) * .35; }      /* still hot inside */
   o = vec4(fog(c, vP), 1.);
 }`;
   /* Sprigs of leaves are cards that turn to face whoever looks at them, so none is ever seen from its edge.
@@ -328,11 +420,64 @@ ${near ? `  /* branches in front of the face thin out so that nobody is blinded 
      position (aMor): most sprigs of leaves shrink away while a few grow, until the plant matches its light copy exactly.
      A mesh without far positions reads zeros there, so it shrinks into its root: that is how small plants leave */
   S.vegMelt = [vegV(true), VEGF];
+  S.stone = [stoneV(false), STONEF];
+  S.stoneMelt = [stoneV(true), STONEF];
   S.leafMelt = [leafV(true), leafF(false)];
   S.vegDepth = [HEAD + VEGV + `void main(){ gl_Position = uVP * vec4(place(), 1.); }`,
     HEAD + `void main(){}`];
   S.leafDepth = [HEAD + VEGV + CARD + `out vec2 vU; void main(){ vec3 c = place(); vU = aUV; gl_Position = uVP * vec4(aNor.w < -.25 ? card(c, 0.) : c, 1.); }`,
     HEAD + `uniform sampler2D uLeaf; in vec2 vU; void main(){ if (texture(uLeaf, vU).g < .5) discard; }`];
+
+  /* Paints the grain of stone once at the start, one kind at a time (uKind). Every pattern repeats without a seam: what it is made of lives on a grid
+     that closes on itself. The first step writes how high the stone is at each point (two bytes) and its tone, the second finds out which way it leans */
+  const FULL = HEAD + `out vec2 vT; void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); vT = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
+  S.grain = [FULL, HEAD + `
+in vec2 vT; out vec4 o; uniform float uKind;
+float rnd(ivec2 c, ivec2 per, int s){ c = ((c % per) + per) % per; uint h = uint(c.x) * 0x9E3779B1u ^ uint(c.y) * 0x85EBCA77u ^ uint(s) * 0xC2B2AE3Du; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15; return float(h >> 8) / 16777215.; }
+float rnd(ivec2 c, int per, int s){ return rnd(c, ivec2(per), s); }
+float soft(vec2 u, ivec2 per, int s){ vec2 p = u * vec2(per), i = floor(p), f = p - i; f = f * f * f * (f * (f * 6. - 15.) + 10.); ivec2 c = ivec2(i); return mix(mix(rnd(c, per, s), rnd(c + ivec2(1, 0), per, s), f.x), mix(rnd(c + ivec2(0, 1), per, s), rnd(c + ivec2(1, 1), per, s), f.x), f.y); }
+/* n sizes of soft spots, each twice as fine as the one before and k times as strong */
+float cloud(vec2 u, ivec2 per, int n, int s, float k){ float a = 1., v = 0., t = 0.; for (int i = 0; i < n; i++) { v += a * soft(u, per, s + i * 17); t += a; a *= k; per *= 2; } return v / t; }
+float cloud(vec2 u, int per, int n, int s, float k){ return cloud(u, ivec2(per), n, s, k); }
+vec2 stir(vec2 u, int per, int n, int s, float k){ return u + (vec2(cloud(u, per, n, s, .55), cloud(u, per, n, s + 7, .55)) - .5) * k; }
+/* scattered points: how far the nearest is, how much farther the next, which one it is, and the way to it */
+struct Cell { float d, gap; ivec2 id; vec2 to; };
+Cell cells(vec2 u, int per, int s){ vec2 p = u * float(per), f = fract(p); ivec2 c = ivec2(floor(p)); Cell q = Cell(9., 0., ivec2(0), vec2(0.)); float b = 9.; for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) { ivec2 g = c + ivec2(i, j); vec2 r = vec2(i, j) + vec2(rnd(g, per, s), rnd(g, per, s + 1)) - f; float d = length(r); if (d < q.d) { b = q.d; q.d = d; q.id = g; q.to = r; } else b = min(b, d); } q.gap = b - q.d; return q; }
+/* a face that broke into tilted splinters */
+float splinter(vec2 u, int per, int s){ Cell c = cells(u, per, s); vec2 k = vec2(rnd(c.id, per, s + 2), rnd(c.id, per, s + 3)) * 2. - 1.; return .5 + (rnd(c.id, per, s + 4) - .5) * .55 - dot(c.to, k) * .8; }
+float crack(vec2 u, int per, int s, float w, float some){ return smoothstep(w, 0., cells(u, per, s).gap) * smoothstep(some, some + .1, cloud(u, per + 1, 3, s + 11, .5)); }
+float pits(vec2 u, int per, int s, float share, float size){ Cell c = cells(u, per, s); float r = size * (.35 + .9 * rnd(c.id, per, s + 5)); return step(1. - share, rnd(c.id, per, s + 6)) * smoothstep(r, r * .3, c.d); }
+/* a long wandering crease */
+float crease(vec2 u, int per, int s, float w){ return smoothstep(w, 0., abs(cloud(u, per, 5, s, .5) - .5)); }
+void main(){
+  vec2 u = vT, w = stir(u, 5, 5, 1, .13); float h, t;
+  if (uKind < .5) {          /* weathered: lumpy, worn, with a few old cracks and crystals in it */
+    float cr = crack(w, 2, 31, .05, .5), fold = crease(w, 3, 41, .035), g = cloud(u, 40, 4, 61, .72); Cell q = cells(u, 120, 81);
+    h = .08 + .66 * cloud(w, 3, 7, 11, .6) + .2 * g + .1 * splinter(w, 7, 51) - .3 * cr - .13 * fold - .1 * pits(stir(u, 30, 2, 71, .03), 20, 73, .4, .36);
+    t = .5 + (rnd(q.id, 120, 83) - .5) * .4 * step(.45, rnd(q.id, 120, 84)) + (cloud(w, 4, 6, 91, .6) - .5) * 1.1 - .28 * cr - .14 * fold;
+  } else if (uKind < 1.5) {          /* broken: splinters of every size */
+    vec2 v = stir(u, 16, 4, 205, .035); float a = splinter(w, 3, 211), b = splinter(v, 7, 221), c = splinter(v + .2, 16, 231), cr = crack(w, 3, 251, .045, .5);
+    h = .02 + .4 * a + .27 * b + .13 * c + .28 * cloud(u, 12, 6, 241, .68) - .24 * cr;
+    t = .5 + (a - .5) * .3 + (b - .5) * .36 + (c - .5) * .16 + (cloud(w, 5, 6, 261, .6) - .5) * .8 - .26 * cr;
+  } else if (uKind < 2.5) {          /* in layers: thick beds and thin, each worn back by its own amount */
+    float y = u.y + (cloud(u, 2, 4, 301, .5) - .5) * .07, b = y * 7. + .3 * sin(y * 18.85) + .22 * sin(y * 31.416 + 1.), i = floor(b), f = b - i, la = rnd(ivec2(int(i), 0), 7, 311), edge = smoothstep(.0, .07 + .1 * cloud(u, 9, 2, 313, .5), f) * smoothstep(1., .95, f); vec2 v = vec2(u.x, y);
+    float thin = cloud(v, ivec2(2, 26), 3, 321, .62), cr = crack(vec2(w.x, w.y), 3, 331, .05, .52);
+    h = .06 + .2 * la + .2 * edge + .3 * thin + .24 * cloud(w, 6, 6, 351, .62) + .08 * cloud(u, 64, 2, 361, .6) - .22 * cr;
+    t = .5 + (la - .5) * .42 + (thin - .5) * .7 + (cloud(w, 4, 6, 371, .6) - .5) * .6 - .2 * (1. - edge) - .2 * cr;
+  } else {          /* pitted: a stone full of holes, as lava leaves it and as rain eats it */
+    vec2 v = stir(u, 26, 3, 405, .03); float p1 = pits(v, 13, 441, .42, .42), cr = crack(w, 2, 401, .045, .5);
+    h = .14 + .56 * cloud(w, 3, 7, 421, .6) + .2 * cloud(u, 44, 4, 431, .7) - .26 * p1 - .18 * pits(v, 29, 451, .45, .44) - .1 * pits(u, 62, 461, .5, .42) - .24 * cr;
+    t = .5 + (cloud(w, 4, 6, 471, .6) - .5) * 1.2 - .26 * p1 - .2 * cr;
+  }
+  h = clamp(h, 0., .9999) * 255.; o = vec4(floor(h) / 255., fract(h), clamp(t, 0., 1.), 1.);
+}`];
+  S.grainLean = [FULL, HEAD + `
+in vec2 vT; out vec4 o; uniform sampler2D uTex; uniform float uDeep;
+float at(ivec2 p, int n){ vec4 c = texelFetch(uTex, (p + n) % n, 0); return c.r + c.g / 255.; }
+void main(){
+  int n = textureSize(uTex, 0).x; ivec2 p = ivec2(gl_FragCoord.xy); float h = at(p, n), k = uDeep * float(n) * .5;
+  vec3 v = normalize(vec3((at(p - ivec2(1, 0), n) - at(p + ivec2(1, 0), n)) * k, (at(p - ivec2(0, 1), n) - at(p + ivec2(0, 1), n)) * k, 1.)); o = vec4(v.xy * .5 + .5, h, texelFetch(uTex, p, 0).b);
+}`];
 
   /* ---------------- grass, wrapped around the camera ---------------- */
   S.grass = [HEAD + ENV + HGT + GROUND + `

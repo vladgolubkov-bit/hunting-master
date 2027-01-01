@@ -434,21 +434,9 @@
     flower: () => ({ lods: [flowers(117, ['#f4f1e6', '#d3a7e6', '#f0c445'])], r: .6, h: .5, far: 95, noCast: true, mat: BLADE }),
     flowerRed: () => ({ lods: [flowers(119, ['#e8523a', '#f3a03c', '#f6e3a4'])], r: .6, h: .5, far: 95, noCast: true, mat: BLADE }),
     lily: () => ({ lods: [lily()], r: 1.1, h: .2, far: 120, two: true, noCast: true, mat: [.8, .3, .4, .2] }),
-    rock: () => ({ lods: [rock(131, { s: [1.1, .8, .95], a: '#8a8d86', b: '#6f736e' }, 2), rock(131, { s: [1.1, .8, .95], a: '#8a8d86', b: '#6f736e' }, 1)], r: 1.3, h: 1, far: 175, mat: STONE }),
-    boulder: () => ({ lods: [rock(137, { s: [2.5, 2.1, 2.2], a: '#83867f', b: '#666a66' }, 2)], r: 2.9, h: 2.6, mat: STONE }),
-    redrock: () => ({ lods: [rock(139, { s: [1.3, .9, 1.05], a: '#c4683c', b: '#9c4a2b' }, 2), rock(139, { s: [1.3, .9, 1.05], a: '#c4683c', b: '#9c4a2b' }, 1)], r: 1.5, h: 1.1, far: 175, mat: STONE }),
-    hoodoo: () => ({ lods: [hoodoo(149)], r: 2.3, h: 8.4, mat: STONE }),
-    icerock: () => ({ lods: [rock(151, { s: [1.7, 2.2, 1.4], a: '#7d8896', b: '#5d6876' }, 2)], r: 2, h: 2.7, mat: STONE }),
     log: () => ({ lods: [log(157, '#6b5442', '#c9a878')], r: 1.9, h: .6, mat: BARK }),
     stump: () => ({ lods: [stump('#6b5442', '#cda97a')], r: .6, h: .5, mat: BARK })
   };
-  function hoodoo(seed) {
-    const r = M.rng(seed), b = new MB(), A = hx('#cf7441'), B = hx('#8f3f27'), g = [];
-    for (let k = 0; k <= 12; k++) { const t = k / 12; g.push({ p: [Math.sin(k) * .12, t * 7.2 - .3, Math.cos(k * 1.7) * .12], r: [M.lerp(1.8, .75, Math.pow(t, .6)) * (.86 + .24 * (k % 2)) + (r() - .5) * .16, M.lerp(1.6, .7, Math.pow(t, .6)) * (.9 + .2 * (k % 2))] }); }
-    b.tube(g, 9, (u, t, k) => mix(A, B, .5 + .5 * Math.sin(k * 1.9)), { up: [0, 0, 1] });
-    b.ico([.1, 7.5, 0], [1.45, .85, 1.35], 1, () => .85 + r() * .25, v => mix(B, A, v[1] * .5 + .5), { flat: true });
-    return b.firm().done();
-  }
   /* lands.js grows the plants, rocks and ruins of the later tours with the same tools */
   HM.grow = { VEG, LEAF, STONE, BARK, BLADE, trunk, sprigs, inside, heart, bough, broadleaf, conifer, deadTree, moss, shrub, wisp, fern, flowers, rock, log, lily, three, shade, nrm, add, cross, dot };
   const made = {}, firm = {};

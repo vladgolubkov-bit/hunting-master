@@ -37,7 +37,7 @@
     hunter(load, spot) {
       const s = this.w.spawn, off = [0, 2.4, -2.4, 4.8][spot % 4], x = s.x + off, z = s.z + Math.abs(off) * -.3;
       return {
-        x, z, y: this.w.ground(x, z), yaw: s.yaw, pitch: 0, vx: 0, vz: 0, v: 0, crouch: false, c: 0, ph: 0, hp: 100, down: 0, safe: 0, hurtT: 0,
+        x, z, y: this.w.ground(x, z), at: this.w.ground(x, z), fall: 0, shut: 0, ax: 0, az: 0, yaw: s.yaw, pitch: 0, vx: 0, vz: 0, v: 0, crouch: false, c: 0, ph: 0, hp: 100, down: 0, safe: 0, hurtT: 0,
         slot: 0, guns: load.filter(Boolean).map(l => { const w = HM.W[l.id]; return { w, lv: l.lv, mag: w.mag || 1, ammo: w.ammo - (w.mag || (w.kind === 'crossbow' ? 1 : 0)), cool: .4, re: 0, act: 0 }; }),
         draw: 0, held: 0, ads: 0, fire0: false, hold: false, late: 0, stay: 0, sway: [0, 0], rise: 0, side: 0, up: 0, off: 0, calm: 9, jolt: 0, push: 0, noise: 2, snag: 0, rub: 0, twang: 0, swapT: .35
       };
@@ -53,7 +53,7 @@
       p.jolt = M.damp(p.jolt, 0, 3 + p.calm, dt); p.push = M.damp(p.push, p.jolt, 48, dt);
       if (p.down > 0) {
         p.down -= dt; p.draw = p.late = p.stay = 0; p.hold = false; p.ads = M.damp(p.ads, 0, 10, dt); p.c = M.damp(p.c, 1, 4, dt); p.v = 0;
-        if (p.down <= 0) { const s = w.spawn; p.x = s.x; p.z = s.z; p.y = w.ground(p.x, p.z); p.yaw = s.yaw; p.pitch = 0; p.hp = 100; p.safe = 4; this.ev.emit('up'); }
+        if (p.down <= 0) { const s = w.spawn; p.x = s.x; p.z = s.z; p.y = p.at = w.ground(p.x, p.z); p.fall = p.shut = 0; p.yaw = s.yaw; p.pitch = 0; p.hp = 100; p.safe = 4; this.ev.emit('up'); }
         return;
       }
       if (p.hp < 100 && this.t - (p.hitAt || -9) > 7) p.hp = Math.min(100, p.hp + dt * 5);
@@ -64,22 +64,25 @@
       const dep = w.depth(p.x, p.z), run = inp.run && inp.mz > .3 && !p.crouch && !aiming;
       /* bushes and cacti catch at the legs: a run is cut to less than half until the hunter is through and has found his stride again */
       const snag = w.brush(p.x, p.z, p.vx, p.vz); p.snag = M.damp(p.snag, snag ? 1 : 0, snag ? 16 : 3.5, dt);
-      let sp = (run ? 5.9 : p.crouch ? 1.65 : 3.3) * (aiming ? .55 : 1) * (1 - .5 * Math.min(1, dep / .9)) * (1 - p.snag * (run ? .58 : p.crouch ? .15 : .3));
+      let sp = (run ? 5.9 : p.crouch ? 1.65 : 3.3) * (p.at - p.y > .3 ? .5 : 1) * (aiming ? .55 : 1) * (1 - .5 * Math.min(1, dep / .9)) * (1 - p.snag * (run ? .58 : p.crouch ? .15 : .3));
       const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw), tx = (sy * inp.mz - cy * inp.mx) * k * sp, tz = (cy * inp.mz + sy * inp.mx) * k * sp;
       p.vx = M.damp(p.vx, tx, 10, dt); p.vz = M.damp(p.vz, tz, 10, dt);
-      const gr = w.grad(p.x, p.z), up = gr[0] * p.vx + gr[1] * p.vz, spd = Math.hypot(p.vx, p.vz) || 1, steep = up / spd;
-      const q = steep > .35 ? M.clamp(1 - (steep - .35) * 1.15, .04, 1) : 1;
+      const gr = w.grad(p.x, p.z), up = gr[0] * p.vx + gr[1] * p.vz, spd = Math.hypot(p.vx, p.vz) || 1, steep = up / spd, paved = p.at > w.bare(p.x, p.z) + .04;
+      const q = paved ? (steep > .2 ? .86 : 1) : steep > .35 ? M.clamp(1 - (steep - .35) * 1.15, .04, 1) : 1;      /* a hillside slows him down, steps hardly do */
       let nx = p.x + p.vx * dt * q, nz = p.z + p.vz * dt * q;
       if (w.depth(nx, nz) > (w.lava ? .3 : 1.15) && w.depth(nx, nz) > dep) { nx = p.x; nz = p.z; p.vx *= .2; p.vz *= .2; }
       const r = Math.hypot(nx, nz), was = p.edge; p.edge = r > w.R - 3;
       if (p.edge && !was) this.ev.emit('edge');
       if (r > w.R) { nx *= w.R / r; nz *= w.R / r; }
-      const o = { x: nx, z: nz }; w.push(o, .34, p.y);
+      /* whoever walks and walks and gets nowhere may have dropped into a hole between rocks. Then he climbs out */
+      if (len < .5 || M.dist2(p.x, p.z, p.ax, p.az) > 6) { p.shut = 0; p.ax = p.x; p.az = p.z; } else p.shut += dt; if (p.shut > 3) { p.shut = 0; const q = w.boxed(p) && w.exit(p); if (q) { p.x = q.x; p.z = q.z; p.y = p.at = q.at; p.fall = p.vx = p.vz = 0; this.ev.emit('out'); return; } }
+      const o = w.walk({ x: p.x, z: p.z, at: p.at }, nx - p.x, nz - p.z, .34, M.lerp(1.75, 1.1, p.c));
       p.v = Math.hypot(o.x - p.x, o.z - p.z) / Math.max(dt, 1e-4); p.x = o.x; p.z = o.z;
       if (!p.safe) this.harm(p, dt);
-      const gy = w.ground(p.x, p.z); p.y = Math.abs(gy - p.y) > 1.5 ? gy : M.damp(p.y, gy, 16, dt);
+      const surf = o.at > w.bare(p.x, p.z) + .04 ? 'stone' : w.surface(p.x, p.z);
+      /* the feet stand at p.at. The eyes follow softly over every step, and whoever walks off the edge of a wall falls */
+      p.at = o.at; if (p.fall || p.y - p.at > .8) { p.fall += 15 * dt; p.y -= p.fall * dt; if (p.y <= p.at) { p.y = p.at; if (p.fall > 3.5) this.ev.emit('step', { surf, v: 6, c: false, x: p.x, z: p.z }); p.fall = 0; } } else p.y = M.damp(p.y, p.at, p.at - p.y > .4 ? 9 : 16, dt);
       const st0 = Math.floor(p.ph * 2); p.ph += p.v * dt / (p.crouch ? 1.35 : run ? 2.5 : 1.75);
-      const surf = w.surface(p.x, p.z);
       if (p.v > .4 && Math.floor(p.ph * 2) !== st0) this.ev.emit('step', { surf, v: p.v, c: p.crouch, x: p.x, z: p.z });
       if (snag && p.v > .5) { if ((p.rub -= p.v * dt) <= 0) { p.rub = 1.1; this.ev.emit('brush', { k: snag.k, hard: snag.hard, x: snag.x, z: snag.z, v: p.v, run }); } } else p.rub = 0;
       const loud = { water: 1.5, snow: 1.05, ice: .9, sand: .8, grass: 1, stone: .95, lava: 1 }[surf];

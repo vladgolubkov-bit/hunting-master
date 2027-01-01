@@ -106,9 +106,11 @@ Every tour shows how many hunts ended with a bronze, silver, gold or master scor
 
 Cards unlock a weapon. After that, each level takes more cards and more gold than the one before. A weapon you don't carry is shown next to one you do: green is better, red is worse. The effect of an upgrade appears once you have the cards and the gold for it.
 
-## Sound and recoil
+## Sound, music and recoil
 
 There are no sound files. `js/sounds.js` and `js/calls.js` build each animal's calls from its voice: pitch, breath, roughness and the shape of its throat. The extinct ones are guesses from their skulls, crests and living relatives. It builds each gunshot from what the gun fires. The speaker button on an animal in the field guide, or on a weapon's page, plays it.
+
+The music in `js/music.js` is written out as notes, and the instruments are made by code as well. Every place has its own piece. The music thins out and a low pulse starts when a predator stalks you, drums join in when it charges, and the last minute of a hunt has a part of its own. Pause, then Settings, sets how loud it is.
 
 Every gun in `js/data.js` has a `load`: bullet weight and powder weight in grams, speed in meters per second, bore in millimeters, and the weight of the gun in kilograms. The sound of the shot and the recoil both come from those five numbers. A heavier bullet, more powder or a lighter gun kicks harder. The weapon page shows recoil in foot-pounds, the unit recoil charts use.
 
@@ -134,12 +136,14 @@ Almost every number is in `js/data.js`: weapons and their tour (`tour: 0` is the
 | `js/fauna.js`, `js/arms.js`, `js/mesh.js` | Animals, weapons and plants, all drawn by code |
 | `js/beasts.js` | The animals of tours 5 to 8 |
 | `js/leaves.js` | Paints the leaves, needles and moss that the trees and bushes are covered with |
+| `js/rocks.js` | Shapes the rocks, ruins, statues and standing stones, and paints their grain and carvings |
 | `js/motion.js` | How animals walk, run and fall |
 | `js/gl.js`, `js/shaders.js`, `js/view.js` | Drawing |
 | `js/net.js`, `js/party.js` | Saving and playing together |
 | `js/ui.js`, `js/hud.js`, `css/style.css` | Menus, controls and layout |
 | `js/sounds.js` | How each animal, gunshot and echo sounds, made by code |
 | `js/calls.js` | The voices of the animals in tours 5 to 8, and the echo there |
-| `js/audio.js` | Plays the sounds, with distance, direction and echo |
+| `js/music.js` | The music: one piece for the camp and one for each tour, with the instruments that play them |
+| `js/audio.js` | Plays the sounds and the music, with distance, direction and echo |
 | `js/main.js` | Starts everything and moves between screens |
 | `firebase-config.js`, `database.rules.json` | Your Firebase settings and its access rules |

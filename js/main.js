@@ -3,7 +3,12 @@
   'use strict';
   const HM = root.HM, M = HM.M, Q = HM.rules, V = HM.view, R = HM.R, UI = HM.ui, S = HM.audio, PT = HM.party, I = HM.input, HD = HM.hud;
   const A = HM.app = { beat: 0, beat0: 0, looked: false, plain: false, mode: 'boot', touch: false, chest: null, hunt: null, paused: false };
-  const tweens = []; let campWorld, camp, netReady, last = 0, slow = 0, frames = 0, sum = 0, hurt = 0, dim = 0;
+  const tweens = []; let campWorld, camp, netReady, last = 0, slow = 0, frames = 0, sum = 0, hurt = 0, dim = 0, moodT = 0, fear = 0, calm = 0;
+  /* what the music should know: 2 while something charges, 1 while a hunter of hunters creeps up, and the last minute of a hunt */
+  const mood = (h, me, dt) => {
+    if ((moodT -= dt) > 0) return; moodT = .25; let lv = 0; if (!(me.down > 0) && !A.paused) for (const a of h.animals) { if (a.state === 'dead' || a.state === 'flee') continue; const d = M.dist2(a.x, a.z, me.x, me.z); if (a.state === 'charge' && d < 5600) lv = 2; else if (a.kind.stalk && d < 2100 && lv < 1) lv = 1; }
+    if (lv >= fear) { fear = lv; calm = 0; } else if ((calm += .25) > 3.5) { fear = lv; calm = 0; } S.mood(fear, h.left < 60 && !h.scout);
+  };
   A.tween = (sec, fn, done) => { tweens.push({ t: 0, sec, fn, done }); };
 
   /* ---------- quality ---------- */
@@ -116,7 +121,7 @@
     e.on('geyser', v => { if (M.dist2(v.x, v.z, me.x, me.z) < 8100) S.geyser(v.x, v.z); });
     e.on('burn', lava => { hurt = 1; S.sizzle(); HD.say(lava ? 'Lava! Get away from it.' : 'Boiling water! Step back.', 1800, true); });
     e.on('venom', () => HD.say('Poisoned. It wears off in a few seconds.', 3400, true));
-    e.on('edge', () => HD.say('This is the edge of the hunting ground.', 2400)); e.on('over', () => { S.horn(); setTimeout(() => { if (A.hunt === h) A.endHunt(false); }, 1500); });
+    e.on('edge', () => HD.say('This is the edge of the hunting ground.', 2400)); e.on('out', () => { HD.say('You climb out between the rocks.', 2400); dim = 1; }); e.on('over', () => { S.horn(); setTimeout(() => { if (A.hunt === h) A.endHunt(false); }, 1500); });
   }
   A.pause = () => { if (A.mode !== 'hunt' || A.paused) return; A.paused = true; I.drop(); I.keys = {}; I.unlock(); UI.pause(PT.mates().length > 0); };
   A.resume = () => { A.paused = false; last = 0; I.drop(); if (!A.touch) I.lock(); };
@@ -153,7 +158,7 @@
       const h = A.hunt, co = PT.mates().length > 0, inp = A.paused ? { mx: 0, mz: 0, dx: 0, dy: 0, crouch: I.crouch, cancel: true } : I.read(dt);
       if (inp.ping) ping(h); if (inp.mark) mark(h, inp.mark[0], inp.mark[1]); if (V.flag && M.dist2(V.flag.x, V.flag.z, h.me.x, h.me.z) < 16) HD.flag = V.flag = null;
       if (!A.paused || co) { let left = co ? real : dt; while (left > .0001) { const q = Math.min(.034, left); h.step(q, inp); left -= q; inp.dx = inp.dy = 0; inp.swap = inp.reload = inp.cancel = false; } }
-      if (A.mode !== 'hunt') return; const me = h.me; S.ear = { x: me.x, z: me.z, yaw: me.yaw }; for (const a of h.animals) if ((a.state === 'flee' || a.state === 'charge' || (a.m.s > 2.3 && a.v > .6 && a.state !== 'dead')) && !a.m.bird && a.kind.role !== 'critter') { a.hf = (a.hf || 0) + a.v * dt; if (a.hf > (a.m.s > 2.3 ? 3.4 : 2.1)) { a.hf = 0; S.hooves(a.x, a.z, a.v, heft(a) * (a.kind.prowl && a.m.s < 2 ? .7 : 1), h.w.surface(a.x, a.z)); if (a.m.s > 1.8) V.shake = Math.max(V.shake, .42 * M.sat(1 - Math.sqrt(M.dist2(a.x, a.z, me.x, me.z)) / 42) * M.sat(a.m.s / 3)); } }
+      if (A.mode !== 'hunt') return; const me = h.me; S.ear = { x: me.x, z: me.z, yaw: me.yaw }; mood(h, me, dt); for (const a of h.animals) if ((a.state === 'flee' || a.state === 'charge' || (a.m.s > 2.3 && a.v > .6 && a.state !== 'dead')) && !a.m.bird && a.kind.role !== 'critter') { a.hf = (a.hf || 0) + a.v * dt; if (a.hf > (a.m.s > 2.3 ? 3.4 : 2.1)) { a.hf = 0; S.hooves(a.x, a.z, a.v, heft(a) * (a.kind.prowl && a.m.s < 2 ? .7 : 1), h.w.surface(a.x, a.z)); if (a.m.s > 1.8) V.shake = Math.max(V.shake, .42 * M.sat(1 - Math.sqrt(M.dist2(a.x, a.z, me.x, me.z)) / 42) * M.sat(a.m.s / 3)); } }
       dim = M.damp(dim, A.paused ? .45 : 0, 10, dt); V.huntFrame(h, dt, h.others, { hurt: Math.max(hurt * .8, me.down > 0 ? .7 : (1 - me.hp / 100) * .35), dim: dim + (me.down > 0 ? .3 : 0) }); HD.frame(h, dt, h.others);
     } else if (V.at === 'camp' && camp) {
       camp.step(dt); S.ear = { x: 0, z: -24, yaw: 0 }; const l = HM.save.p && A.mode !== 'login' ? PT.list().filter(q => q.st !== 'hunt').slice(0, 4) : []; if (HM.save.p && !l.length && A.mode === 'camp') l.push({ id: 'me', w: HM.save.p.slots[0], color: HM.PLAYER_COLORS[0] });

@@ -5,7 +5,7 @@
   const HM = root.HM, M = HM.M, Q = HM.rules, Y = HM.sounds;
   const S = HM.audio = { on: false, vol: .8, music: .5 };
   let ac = null, out, hot, sfx, wet, amb, mus, con, white, pink, ambNodes = [], timers = [], place = '';
-  const r = (a, b) => a + Math.random() * (b - a);
+  const r = (a, b) => a + Math.random() * (b - a), LOUD = 1.5;      /* the music at full, beside everything else */
 
   /* browsers start audio only from a tap or key press */
   S.wake = () => {
@@ -17,7 +17,7 @@
     out = ac.createGain(); out.gain.value = S.vol; out.connect(comp); comp.connect(lim); lim.connect(ac.destination);
     /* your own gun goes around the squeeze, straight to the stop: squeezed, it would lose its weight after the first instant */
     hot = ac.createGain(); hot.gain.value = S.vol; hot.connect(lim);
-    sfx = ac.createGain(); sfx.connect(out); amb = ac.createGain(); amb.gain.value = .5; amb.connect(out); mus = ac.createGain(); mus.gain.value = S.music * .5; mus.connect(out);
+    sfx = ac.createGain(); sfx.connect(out); amb = ac.createGain(); amb.gain.value = .5; amb.connect(out); mus = ac.createGain(); mus.gain.value = S.music * LOUD; mus.connect(out); hall = null;
     white = buf(2, () => Math.random() * 2 - 1); let b0 = 0, b1 = 0, b2 = 0; pink = buf(4, () => { const w = Math.random() * 2 - 1; b0 = .997 * b0 + w * .029; b1 = .985 * b1 + w * .032; b2 = .95 * b2 + w * .048; return (b0 + b1 + b2 + w * .05) * 1.6; });
     wet = ac.createGain(); land('camp'); S.on = true; if (place) { const p = place; place = ''; S.scene(p); }
   };
@@ -27,7 +27,7 @@
   const lands = {};
   function land(id) { const old = con; con = ac.createConvolver(); con.normalize = false; con.buffer = lands[id] || (lands[id] = wrap(Y.land(id, ac.sampleRate), ac.sampleRate)); wet.connect(con); con.connect(out); if (old) { wet.disconnect(old); setTimeout(() => old.disconnect(), 5000); } }
   S.setVol = v => { S.vol = v; if (out) for (const g of [out, hot]) g.gain.setTargetAtTime(v, ac.currentTime, .05); };
-  S.setMusic = v => { S.music = v; if (mus) mus.gain.setTargetAtTime(v * .5, ac.currentTime, .1); };
+  S.setMusic = v => { S.music = v; if (mus) mus.gain.setTargetAtTime(v * LOUD, ac.currentTime, .1); };
 
   /* a place to send sound: volume, stereo position, echo */
   function bus(v, pan, echo, dest) {
@@ -126,7 +126,7 @@
   let bank = {}, queue = [], making = 0, alarms = [], calling = [], still = 0;
   const key = (set, id, name) => set + id + name;
   const make = (set, id, name, want) => { const k = key(set, id, name), c = set === 'air' ? Y.AIR[id] : Y.CALLS[id] && Y.CALLS[id][name]; if (!c) return null; const l = bank[k] || (bank[k] = []), n = want || Math.max(1, l.length); while (l.length < n) l.push(wrap(Y.make(set, id, name, l.length), Y.rate)); return l; };
-  const stock = () => { clearTimeout(making); const t0 = performance.now(); while (queue.length && performance.now() - t0 < 7) { const q = queue.shift(); try { make(...q); } catch (e) { if (S.debug) throw e; } } if (queue.length) making = setTimeout(stock, 24); };
+  const stock = () => { clearTimeout(making); const t0 = performance.now(); while (queue.length && performance.now() - t0 < 6) { const q = queue.shift(); try { make(...q); } catch (e) { if (S.debug) throw e; } } if (queue.length) making = setTimeout(stock, 24); };
   S.stock = (kinds, air) => { bank = {}; queue = []; const add = (set, id, name, n) => { for (let i = 1; i <= n; i++) queue.push([set, id, name, i]); }; for (const k of kinds) for (const c in Y.CALLS[k] || {}) add('call', k, c, Y.CALLS[k][c].n); for (const a of air) add('air', a, '', Y.AIR[a].n); stock(); };
   S.can = (kind, call) => !!(Y.CALLS[kind] && Y.CALLS[kind][call]);
   /* a: the animal, or {kind: {id}, x, z}. Big ones sound a little deeper than small ones of their kind, and each keeps its own pitch */
@@ -173,22 +173,54 @@
   S.scene = id => {
     if (id === place) return; place = id; if (!S.on) return; const T = HM.TOURS.find(x => x.id === id);
     timers.forEach(x => clearTimeout(x.t)); timers = []; const old = ambNodes; ambNodes = []; old.forEach(n => { n.g.gain.cancelScheduledValues(ac.currentTime); n.g.gain.setTargetAtTime(0, ac.currentTime, .5); setTimeout(() => n.all.forEach(x => { try { x.stop(); } catch (e) { /* done */ } }), 2600); });
-    land(id); S.stock(T ? HM.KINDS.filter(k => k.tour === T.n - 1).map(k => k.id) : ['elk', 'wolf', 'coyote', 'duck'], LIFE[id] || []);
+    land(id); tuneIn(id); S.stock(T ? HM.KINDS.filter(k => k.tour === T.n - 1).map(k => k.id) : ['elk', 'wolf', 'coyote', 'duck'], LIFE[id] || []);
     const air = (a, b, name, v, near, far) => every(a, b, () => wild('air', name, '', v, near, far));
-    if (id === 'camp') { loop(pink, { f: 420, v: .09 }); loop(white, { type: 'bandpass', f: 900, q: .5, v: .012, rate: .3 }); every(.05, .3, t => { const b = bus(.16, r(-.25, .25), 0, amb); noise(b, t, { f: r(1200, 3800), q: 3, v: .8, d: r(.008, .03) }); }); every(5, 12, t => chirp(t, 2100, 3600, 3 + Math.random() * 3 | 0, .05)); air(22, 48, 'loon', .8, 60, 130); air(34, 80, 'owl', .5, 70, 140); every(17, 40, () => { const u = Math.random(); wild('call', u < .45 ? 'elk' : u < .8 ? 'wolf' : 'coyote', 'idle', .8, 130, 230); }); every(3, 6, () => { if (HM.view && HM.view.t % 46 < 24) wild('air', 'geese', '', .5, 70, 110); }); tune(); } else if (id === 'forest') { loop(pink, { f: 480, v: .1 }); loop(white, { type: 'bandpass', f: 3000, q: .4, v: .014, rate: .16, depth: .8 }); every(2, 6, t => chirp(t, 2300, 4600, 2 + Math.random() * 5 | 0, .08)); air(7, 18, 'chickadee', .55); air(12, 30, 'dee', .4, 20, 70); air(16, 40, 'crow', .7, 60, 150); air(24, 60, 'jay', .5, 40, 100); air(14, 34, 'drum', .6, 40, 120); air(18, 44, 'dove', .6, 30, 90); } else if (id === 'canyon') { loop(pink, { f: 360, v: .12, rate: .07, depth: .7 }); loop(white, { type: 'bandpass', f: 1500, q: 1.6, v: .016, rate: .05, depth: .9 }); air(16, 40, 'hawk', .7, 70, 170); air(12, 32, 'wren', .55, 30, 110); air(30, 80, 'raven', .5, 60, 140); air(40, 100, 'rattle', .16, 20, 40); every(2, 6, t => { const b = bus(.03, r(-.9, .9), 0, amb); for (let i = 0; i < 16; i++) noise(b, t + i * .032, { f: 6200, q: 6, v: .6, d: .014 }); }); } else if (id === 'swamp') { loop(pink, { f: 260, v: .12 }); loop(white, { type: 'bandpass', f: 4700, q: 9, v: .03, rate: 7, depth: .95 }); loop(white, { type: 'bandpass', f: 5600, q: 12, v: .02, rate: 11, depth: .95 }); air(4, 11, 'bullfrog', .8, 20, 80); air(2.5, 7, 'treefrog', .3, 20, 80); air(4, 12, 'peeper', .22, 20, 90); air(22, 55, 'owl', .7, 50, 130); air(7, 18, 'splash', .4, 15, 50); } else if (id === 'peak') { loop(pink, { f: 540, v: .14, rate: .08, depth: .75 }); loop(white, { type: 'bandpass', f: 820, q: 5, v: .035, rate: .045, depth: .95 }); air(14, 36, 'raven', .7, 60, 160); air(22, 50, 'dee', .35, 25, 80); every(30, 70, () => wild('call', 'wolf', 'idle', .7, 170, 240)); }
+    if (id === 'camp') { loop(pink, { f: 420, v: .09 }); loop(white, { type: 'bandpass', f: 900, q: .5, v: .012, rate: .3 }); every(.05, .3, t => { const b = bus(.16, r(-.25, .25), 0, amb); noise(b, t, { f: r(1200, 3800), q: 3, v: .8, d: r(.008, .03) }); }); every(5, 12, t => chirp(t, 2100, 3600, 3 + Math.random() * 3 | 0, .05)); air(22, 48, 'loon', .8, 60, 130); air(34, 80, 'owl', .5, 70, 140); every(17, 40, () => { const u = Math.random(); wild('call', u < .45 ? 'elk' : u < .8 ? 'wolf' : 'coyote', 'idle', .8, 130, 230); }); every(3, 6, () => { if (HM.view && HM.view.t % 46 < 24) wild('air', 'geese', '', .5, 70, 110); }); } else if (id === 'forest') { loop(pink, { f: 480, v: .1 }); loop(white, { type: 'bandpass', f: 3000, q: .4, v: .014, rate: .16, depth: .8 }); every(2, 6, t => chirp(t, 2300, 4600, 2 + Math.random() * 5 | 0, .08)); air(7, 18, 'chickadee', .55); air(12, 30, 'dee', .4, 20, 70); air(16, 40, 'crow', .7, 60, 150); air(24, 60, 'jay', .5, 40, 100); air(14, 34, 'drum', .6, 40, 120); air(18, 44, 'dove', .6, 30, 90); } else if (id === 'canyon') { loop(pink, { f: 360, v: .12, rate: .07, depth: .7 }); loop(white, { type: 'bandpass', f: 1500, q: 1.6, v: .016, rate: .05, depth: .9 }); air(16, 40, 'hawk', .7, 70, 170); air(12, 32, 'wren', .55, 30, 110); air(30, 80, 'raven', .5, 60, 140); air(40, 100, 'rattle', .16, 20, 40); every(2, 6, t => { const b = bus(.03, r(-.9, .9), 0, amb); for (let i = 0; i < 16; i++) noise(b, t + i * .032, { f: 6200, q: 6, v: .6, d: .014 }); }); } else if (id === 'swamp') { loop(pink, { f: 260, v: .12 }); loop(white, { type: 'bandpass', f: 4700, q: 9, v: .03, rate: 7, depth: .95 }); loop(white, { type: 'bandpass', f: 5600, q: 12, v: .02, rate: 11, depth: .95 }); air(4, 11, 'bullfrog', .8, 20, 80); air(2.5, 7, 'treefrog', .3, 20, 80); air(4, 12, 'peeper', .22, 20, 90); air(22, 55, 'owl', .7, 50, 130); air(7, 18, 'splash', .4, 15, 50); } else if (id === 'peak') { loop(pink, { f: 540, v: .14, rate: .08, depth: .75 }); loop(white, { type: 'bandpass', f: 820, q: 5, v: .035, rate: .045, depth: .95 }); air(14, 36, 'raven', .7, 60, 160); air(22, 50, 'dee', .35, 25, 80); every(30, 70, () => wild('call', 'wolf', 'idle', .7, 170, 240)); }
     else if (id === 'savanna') { loop(pink, { f: 400, v: .09, rate: .06, depth: .7 }); loop(white, { type: 'bandpass', f: 5300, q: 8, v: .022, rate: 9, depth: .9 }); loop(white, { type: 'bandpass', f: 1300, q: 1, v: .012, rate: .05, depth: .9 }); air(6, 15, 'lark', .32, 20, 80); air(9, 24, 'dove', .55, 30, 110); air(20, 46, 'hornbill', .5, 50, 130); air(14, 34, 'cicada', .14, 15, 50); every(45, 95, () => wild('call', Math.random() < .5 ? 'lion' : 'hyena', 'idle', .6, 190, 260)); every(16, 38, () => wild('call', Math.random() < .5 ? 'zebra' : 'guinea', 'idle', .35, 90, 170)); }
     else if (id === 'jungle') { loop(white, { type: 'bandpass', f: 3400, q: .35, v: .05, rate: .05, depth: .3 }); loop(pink, { f: 520, v: .07, rate: .07 }); loop(white, { type: 'bandpass', f: 6100, q: 10, v: .02, rate: 13, depth: .9 }); every(.14, .5, t => { const b = bus(r(.03, .09), r(-.9, .9), 0, amb); noise(b, t, { f: r(1500, 4200), q: 4, v: .8, d: r(.008, .03) }); }); air(1.5, 5, 'drip', .3, 4, 24); air(16, 40, 'gibbon', .6, 90, 190); air(12, 30, 'barbet', .4, 40, 120); air(20, 50, 'koel', .45, 50, 130); air(9, 26, 'treefrog', .22, 15, 70); air(22, 50, 'cicada', .16, 20, 60); every(20, 50, () => wild('call', 'peacock', 'idle', .5, 90, 180)); }
     else if (id === 'steppe') { loop(pink, { f: 600, v: .13, rate: .07, depth: .75 }); loop(white, { type: 'bandpass', f: 900, q: 4, v: .03, rate: .045, depth: .95 }); const storm = () => { const h = HM.app && HM.app.hunt; return h && h.haze || 0; }; spot(white, { type: 'bandpass', f: 620, q: .9, v: .34 }, null, 1, storm); spot(white, { type: 'bandpass', f: 1500, q: 6, v: .12 }, null, 1, storm); air(18, 44, 'raven', .55, 60, 160); air(24, 60, 'hawk', .5, 80, 170); air(14, 34, 'lark', .22, 30, 90); air(18, 50, 'crack', .55, 90, 200); every(34, 80, () => wild('call', Math.random() < .55 ? 'mammoth' : 'direwolf', 'idle', .6, 170, 250)); }
     else if (id === 'caldera') { loop(pink, { f: 120, v: .2, rate: .05, depth: .6 }); loop(pink, { f: 420, v: .06, rate: .08, depth: .7 }); air(14, 36, 'far', .8, 120, 220); every(24, 60, () => wild('call', pick(['ptero', 'parasaur', 'compy']), 'idle', .45, 100, 200)); every(60, 130, () => wild('call', 'rex', 'idle', .5, 220, 280)); }
     const M2 = HM.lands && HM.lands.BIOMES[id] && HM.lands.BIOMES[id].murmur; if (M2) { spot(M2.white ? white : pink, M2, M2.pts, M2.reach); if (M2.blub) every(.5, 1.6, () => { const q = M2.pts.map(p => [Math.hypot(S.ear.x - p[0], S.ear.z - p[1]), p]).sort((a, b) => a[0] - b[0])[0]; if (q[0] < M2.reach) { const l = make('air', 'blub', ''), p = at(q[1][0] + r(-6, 6), q[1][1] + r(-6, 6), M2.reach); sound(l[Math.random() * l.length | 0], ac.currentTime + .02, { v: .5 * p.v, pan: p.pan, cut: p.cut, echo: .2, rate: r(.8, 1.2), bus: amb }); } }); }
   };
-  /* a slow plucked tune by the fire */
-  function tune() {
-    const pl = {}; const pluck = f => { if (pl[f]) return pl[f]; const n = ac.sampleRate * 2.4 | 0, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0), N = Math.round(ac.sampleRate / f), q = new Float32Array(N); for (let i = 0; i < N; i++) q[i] = Math.random() * 2 - 1; for (let k = 0; k < 2; k++) for (let i = 0; i < N; i++) q[i] = (q[i] + q[(i + 1) % N]) / 2; let j = 0; for (let i = 0; i < n; i++) { const k = (j + 1) % N; d[i] = q[j]; q[j] = (q[j] * .5 + q[k] * .5) * .9965; j = k; } return pl[f] = b; };
-    const note = (f, t, v, pan) => { const s = ac.createBufferSource(); s.buffer = pluck(f); const b = bus(v, pan, .3, mus); s.connect(b); s.start(t); };
-    const G3 = 196, sc = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2, 9 / 4, 5 / 2, 3], ch = [[1, 3 / 2, 2], [5 / 6, 5 / 4, 5 / 3], [2 / 3, 1, 4 / 3], [3 / 4, 9 / 8, 3 / 2]]; let bar = 0, last = 4;
-    const go = () => { const id = { t: 0 }; timers.push(id); const step = () => { if (S.on && ac.state === 'running' && !document.hidden && S.music > .01) { const t = ac.currentTime + .05, c = ch[bar % 4], q = .43; note(G3 * c[0] / 2, t, .55, -.15); [1, 2, 1].forEach((k, i) => note(G3 * c[k] / 1, t + q * (i * 2 + 1), .26, .1)); if (bar % 8 > 1) for (let i = 0; i < 4; i++) if (Math.random() < .62) { last = M.clamp(last + Math.round(r(-2.4, 2.4)), 0, sc.length - 1); note(G3 * sc[last], t + q * i * 2 + (Math.random() < .25 ? q : 0), .36, .22); } bar++; } id.t = setTimeout(step, 3440); }; step(); };
-    go();
+  /* ---------- music ----------
+     music.js writes the notes and builds the instruments; here they are played. Between two rounds of a piece the land has a while for itself */
+  const N = HM.music; let hall = null, band = null, feel = 0, late = false;
+  const room = B => { const o = { dry: ac.createGain(), wet: ac.createGain(), send: {} }; o.dry.connect(mus); o.wet.connect(hall); return o; }, quiet = (o, v, s) => { for (const g of [o.dry.gain, o.wet.gain]) { g.cancelScheduledValues(ac.currentTime); g.setTargetAtTime(v, ac.currentTime, s); } }, leave = o => { quiet(o, 0, .35); setTimeout(() => { o.dry.disconnect(); o.wet.disconnect(); }, 9000); };
+  function note(B, e, t, o) {
+    const b = B.bank.get(e.k), I = N.I[e.i]; if (!b) return; const s = ac.createBufferSource(), g = ac.createGain(), p = g.gain, v = e.v * I.v, d = Math.max(.03, Math.min(e.d, b.duration / e.q - .04)), at = I.slow ? Math.min(I.slow, d * .7) : 0; s.buffer = b; s.playbackRate.value = e.q;
+    if (at) { p.setValueAtTime(0, t); p.linearRampToValueAtTime(v, t + at); } else p.setValueAtTime(v, t); p.setTargetAtTime(0, t + d, I.fade / 3); s.connect(g); let n = g; if (e.p && b.numberOfChannels < 2 && ac.createStereoPanner) { n = ac.createStereoPanner(); n.pan.value = M.clamp(e.p, -1, 1); g.connect(n); }
+    let w = o.send[e.i]; if (!w) { w = o.send[e.i] = ac.createGain(); w.gain.value = I.far * .9; w.connect(o.wet); } n.connect(o.dry); n.connect(w); s.start(t); s.stop(t + d + I.fade * 1.7);
   }
+  /* what a list of notes still lacks goes onto the workbench. sec: only what it needs in its first seconds */
+  const order = (B, E, sec) => { for (const [k, a] of N.needs(sec ? E.filter(e => e.t < sec) : E)) if (!B.bank.has(k) && !B.asked.has(k)) { B.asked.add(k); B.work.push([k, a]); } };
+  const fears = B => { N.needs(B.E); for (const n of [0, 2]) order(B, N.danger(B.id, 2, n)); };
+  const has = (B, E, sec) => { for (const e of E) { if (e.t > sec) break; if (!B.bank.has(e.k)) return false; } return true; };
+  function build() {
+    const B = band; if (!B) return; const t = performance.now();
+    while (performance.now() - t < (B.id === 'camp' ? 8 : 4)) { if (!B.job) { const w = B.work.shift(); if (!w) break; B.job = [w[0], N.build(...w[1])]; } const q = B.job[1].next(); if (q.done) { B.bank.set(B.job[0], wrap(q.value, N.rate)); B.job = null; } }
+    B.bench = setTimeout(build, B.job || B.work.length ? 18 : 400);
+  }
+  const round = (B, wait, E) => { B.E = E || N.compose(B.id, B.round++); B.n = 0; B.t0 = 0; B.from = ac.currentTime + wait; order(B, B.E, 14); fears(B); order(B, B.E); };
+  function pump() {
+    const B = band; if (!B) return; B.beat = setTimeout(pump, 170); if (!S.on || ac.state !== 'running' || S.music < .01) return; const now = ac.currentTime;
+    if (late && !B.late) { B.late = true; const E = N.hurry(B.id); leave(B.calm); B.calm = room(B); quiet(B.calm, B.lv ? .12 : B.E.gain * 1.1, .01); round(B, .6, E); }
+    if (!B.t0 && now >= B.from && has(B, B.E, 14)) B.t0 = now + .15;
+    if (B.t0) {
+      const e = B.E[B.n]; if (e && B.t0 + e.t < now - .5) B.t0 = now + .1 - e.t;      /* the sound stood still for a while: go on where it stopped */
+      while (B.n < B.E.length && B.t0 + B.E[B.n].t < now + 1.4) { const e = B.E[B.n++]; note(B, e, Math.max(now, B.t0 + e.t), B.calm); }
+      if (B.n >= B.E.length && now > B.t0 + B.E.end) { round(B, B.late ? 0 : r(...B.E.rest)); if (B.late) B.E.length = 0; }
+    }
+    /* something is out there: the tune sinks away, and what is left is low strings and a heart */
+    const lv = feel; if (lv !== B.lv) { quiet(B.calm, lv ? .12 : B.gain, lv ? .45 : 1.9); if (B.bed) leave(B.bed); B.bed = null; if (lv) { B.bed = room(B); quiet(B.bed, lv > 1 ? 1 : .8, .2); B.dt = now + .05; B.dn = lv > 1 || !B.lv ? 0 : B.dn; } B.lv = lv; }
+    if (lv && B.bed) while (B.dt < now + 1) { const E = N.danger(B.id, lv, B.dn++); order(B, E); for (const e of E) note(B, e, B.dt + e.t, B.bed); B.dt += E.end; }
+  }
+  function tuneIn(id) {
+    const old = band; band = null; if (old) { clearTimeout(old.beat); clearTimeout(old.bench); leave(old.calm); if (old.bed) leave(old.bed); } if (!N || !N.PIECE[id]) return;
+    if (!hall) { hall = ac.createGain(); const c = ac.createConvolver(); c.normalize = false; c.buffer = wrap(N.hall(ac.sampleRate), ac.sampleRate); hall.connect(c); c.connect(mus); }
+    feel = 0; late = false; const B = band = { id, round: Math.random() * 3 | 0, bank: new Map(), asked: new Set(), work: [], lv: 0, dn: 0, dt: 0 }; B.calm = room(B); round(B, id === 'camp' ? .4 : r(5, 9)); B.gain = B.E.gain; quiet(B.calm, B.gain, .01); build(); pump();
+  }
+  /* 0 nothing near, 1 something watches you, 2 it is coming. last: the final minute of a hunt */
+  S.mood = (lv, last) => { feel = lv; late = !!last; };
+  S.band = () => band;
   S.stop = () => { if (ac && ac.state === 'running') ac.suspend(); };
 })(typeof window !== 'undefined' ? window : globalThis);

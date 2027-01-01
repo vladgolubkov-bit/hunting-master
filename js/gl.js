@@ -111,6 +111,23 @@
     return t;
   }
 
+  /* the grain of stone, painted by the graphics chip itself: four square pictures, each with smaller copies for far away */
+  function stoneTexture() {
+    const n = R.tier === 'low' ? 256 : 512, t = gl.createTexture(), f = gl.createFramebuffer(), p = P.grain, x = gl.getExtension('EXT_texture_filter_anisotropic'); let w = n, lv = 1; while (w > 1) { w >>= 1; lv++; }
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, lv, gl.RGBA8, n, n, 4);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    if (x) gl.texParameterf(gl.TEXTURE_2D_ARRAY, x.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    gl.activeTexture(gl.TEXTURE0); const raw = tex(n, n, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, { min: gl.NEAREST, mag: gl.NEAREST }), p2 = P.grainLean;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, n, n); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.bindVertexArray(emptyVao);
+    for (let i = 0; i < 4; i++) {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, raw, 0); gl.useProgram(p.p); U(p, 'uKind', i); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, t, 0, i); gl.useProgram(p2.p); S(p2, 'uTex', 0, raw); U(p2, 'uDeep', [.05, .06, .05, .055][i]); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.activeTexture(gl.TEXTURE7); gl.deleteTexture(raw);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); gl.activeTexture(gl.TEXTURE0);
+    return t;
+  }
+
   R.init = canvas => {
     cv = canvas;
     gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: true, stencil: false, powerPreference: 'high-performance' });
@@ -129,7 +146,8 @@
     T.noise = noiseTexture();
     T.leaf = leafTexture();
     T.black = tex(1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
-    emptyVao = gl.createVertexArray(); gl.vertexAttrib2f(7, HM.leafCells.solid[0], HM.leafCells.solid[1]);
+    emptyVao = gl.createVertexArray(); gl.vertexAttrib2f(7, HM.leafCells.solid[0], HM.leafCells.solid[1]); T.stone = stoneTexture();
+    { const g = HM.paintSigns(); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); T.signs = tex(g.n, g.n, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, g.data, { min: gl.LINEAR_MIPMAP_LINEAR, mip: true }); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); }
     quad = R.mesh({ pos: new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), idx: new Uint16Array([0, 1, 2, 0, 2, 3]) });
     /* ambient particles */
     const r = M.rng(5), an = 1500, ad = new Float32Array(an * 4);
@@ -209,7 +227,7 @@
     };
     d.lods.forEach(b => g.lods.push(lod(R.mesh(b), 256)));
     g.full = g.lods[0]; g.lite = g.lods[Math.min(1, g.lods.length - 1)]; g.cast = g.lods[g.lods.length - 1]; g.last = d.near ? g.lite : g.full;
-    g.card = !!d.lods[0].uv; if (d.leafy) g.close = lod(g.full.mesh, 8);
+    g.card = !!d.lods[0].uv && !d.skin; if (d.leafy) g.close = lod(g.full.mesh, 8);
     if (d.near) g.melt = lod(g.full.mesh, 64);
     g.edge = lod(g.last.mesh, 32);
     return g;
@@ -346,7 +364,7 @@
   const RVP = m4.id(), RIVP = m4.id(), RV = m4.id(), RP = m4.id();
   const planes = new Float32Array(24), rplanes = new Float32Array(24);
   const BIAS = new Float32Array([.5, 0, 0, 0, 0, .5, 0, 0, 0, 0, .5, 0, .5, .5, .5, 1]);
-  let cam, time = 0, noShadow = false; const drift = [0, 0];
+  let cam, time = 0, noShadow = false, far0 = -1, aimT = 0; const drift = [0, 0];
 
   function use(name, vp, ex, ey, ez) {
     const p = P[name], e = world ? world.env : R.iconEnv;
@@ -356,13 +374,14 @@
     U(p, 'uFogCol', e.fogCol); U(p, 'uFogSun', e.fogSun); U(p, 'uFog', e.fog);
     U(p, 'uSway', e.sway); U(p, 'uVeil', e.veil || 0);
     S(p, 'uNoise', 0, T.noise); S(p, 'uSh0', 3, sh[0].t); S(p, 'uSh1', 4, sh[1].t);
+    if (p.u.uStone) { gl.uniform1i(p.u.uStone, 7); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.stone); }
     U(p, 'uShM0', sh[0].tm); U(p, 'uShM1', sh[1].tm);
     U(p, 'uShP', sh[0].tx || .1, q.sh1 ? sh[1].tx || .2 : 0, 1 / sh[0].n, noShadow ? 0 : 1);
     if (world) {
       S(p, 'uSplat', 1, world.ts); S(p, 'uHeight', 2, world.th);
       U(p, 'uHp', world.hp); U(p, 'uTerr', e.terr);
       if (p.u.uG) gl.uniform3fv(p.u.uG, e.ground);
-      if (p.u.uLand) U(p, 'uLand', e.land);
+      if (p.u.uLand) U(p, 'uLand', e.land); if (p.u.uCliff) U(p, 'uCliff', e.cliff);
       U(p, 'uSkyTop', e.skyTop); U(p, 'uSkyMid', e.skyMid); U(p, 'uSkyP', e.skyP);
       U(p, 'uCloud', e.cloud); U(p, 'uCloudLit', e.cloudLit); U(p, 'uCloudDark', e.cloudDark);
     }
@@ -395,7 +414,7 @@
   /* shadows: which copy of each plant goes into a map ('full', 'lite' or 'cast') */
   function vegShadow(pl, which, minSize, card) {
     for (const it of world.veg) {
-      const g = it.g, d = g.d, a = it.v.data, l = g[which]; if (d.noCast || !!l.mesh.bu !== card) continue; l.n = 0;
+      const g = it.g, d = g.d, a = it.v.data, l = g[which]; if (d.noCast || (!!l.mesh.bu && !d.skin) !== card) continue; l.n = 0;
       for (let i = 0; i < it.v.count; i++) { const o = i * 8, s = a[o + 3], r = d.r * s, hy = d.h * s * a[o + 7] * .5; if (r >= minSize && m4.inside(pl, a[o], a[o + 1] + hy, a[o + 2], Math.hypot(r, hy) * 1.06)) put(l, a, o); }
       if (l.n) drawVegLod(l, true);
     }
@@ -420,22 +439,24 @@
       for (const i of order) { const D = far2[i], o = i * 8; put(near && g.close && D < d.r * a[o + 3] + 3.4 ? g.close : D > fin ? g.edge : D > l1 ? g.lite : D > l0 ? g.melt : g.full, a, o); }
     }
   }
-  function drawVeg(vp, ex, ey, ez, card, soft) {
-    const e = world.env, k = card ? 'leaf' : 'veg', start = n => { const p = use(n, vp, ex, ey, ez); U(p, 'uSnowC', e.snowC); if (card) { S(p, 'uLeaf', 6, T.leaf); U(p, 'uSoft', soft ? 1 : 0); U(p, 'uEye', ex, ey, ez, 1); } return p; };
+  const NOBLOCK = new Float32Array(4);
+  function drawVeg(vp, ex, ey, ez, card, soft, stone) {
+    const e = world.env, k = card ? 'leaf' : stone ? 'stone' : 'veg', start = n => { const p = use(n, vp, ex, ey, ez); U(p, 'uSnowC', e.snowC); if (card) { S(p, 'uLeaf', 6, T.leaf); U(p, 'uSoft', soft ? 1 : 0); U(p, 'uEye', ex, ey, ez, 1); } if (stone) S(p, 'uSigns', 8, T.signs); return p; }, other = g => g.card !== card || !!g.d.skin !== !!stone;
+    const skin = (p, d) => { U(p, 'uMat', d.mat); if (stone) { U(p, 'uSkin', d.skin); U(p, 'uOver', d.over); U(p, 'uWear', d.wear); U(p, 'uBlock', d.block || NOBLOCK); U(p, 'uSign', d.sign || NOBLOCK); } };
     if (card && soft) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     let p = start(k), melt = false, close = false;
     for (const it of world.veg) {
-      const g = it.g, d = g.d; if (g.card !== card) continue;
+      const g = it.g, d = g.d; if (other(g)) continue;
       if (g.edge.n || (g.melt && g.melt.n)) melt = true; if (g.close && g.close.n) close = true;
-      U(p, 'uMat', d.mat); if (d.two) gl.disable(gl.CULL_FACE);
+      skin(p, d); if (d.two) gl.disable(gl.CULL_FACE);
       if (g.full.n) drawVegLod(g.full); if (g.lite !== g.full && g.lite.n) drawVegLod(g.lite);
       if (d.two) gl.enable(gl.CULL_FACE);
     }
     if (melt) {
       p = start(k + 'Melt');
       for (const it of world.veg) {
-        const g = it.g, d = g.d, b = g.band; if (g.card !== card || (!g.edge.n && !(g.melt && g.melt.n))) continue;
-        U(p, 'uMat', d.mat); if (d.two) gl.disable(gl.CULL_FACE);
+        const g = it.g, d = g.d, b = g.band; if (other(g) || (!g.edge.n && !(g.melt && g.melt.n))) continue;
+        skin(p, d); if (d.two) gl.disable(gl.CULL_FACE);
         if (g.melt && g.melt.n) { U(p, 'uBand', b[0], b[1]); drawVegLod(g.melt); }
         if (g.edge.n) { U(p, 'uBand', b[2], b[3]); drawVegLod(g.edge); }
         if (d.two) gl.enable(gl.CULL_FACE);
@@ -481,7 +502,7 @@
     gl.enable(gl.CULL_FACE);
     const zoom = M.clamp(1.05 / cam.fov, 1, 6);
     sortVeg(pl, ex, ez, refl ? .5 : q.lod * zoom, !refl);
-    drawVeg(vp, ex, ey, ez, false);
+    drawVeg(vp, ex, ey, ez, false); drawVeg(vp, ex, ey, ez, false, false, true);
     p = use('terrain', vp, ex, ey, ez);
     for (const c of world.chunks) if (m4.inside(pl, c.x, c.y, c.z, c.r)) { gl.bindVertexArray(c.m.vao); gl.drawElements(gl.TRIANGLES, c.m.n, c.m.t, 0); count(c.m.n); }
     drawVeg(vp, ex, ey, ez, true, !refl && !!fbo.ms);
@@ -517,9 +538,15 @@
     R.vp = VP; R.asp = asp;
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.depthMask(true);
 
-    /* shadows: one tight map around the hunter, one wide */
-    const s0 = v.sh0 || 24, f0 = s0 * .62;
-    fitShadow(sh[0], cam.x + fx * f0, cam.y - 1, cam.z + fz * f0, s0, 130);
+    /* shadows: one tight map around the hunter, one wide. Through a scope nobody sees what lies at his feet,
+       so the tight one goes to where he looks: shadows stay as sharp out there as they are close by */
+    let s0 = v.sh0 || 24, x0 = cam.x + fx * s0 * .62, y0 = cam.y - 1, z0 = cam.z + fz * s0 * .62; const near = M.smooth(1.35, 2, 1.05 / cam.fov);
+    if (near > 0 && !v.sh0 && world.d.trace) {
+      const F = 190, hit = world.d.trace([cam.x, cam.y, cam.z], [cam.x + fx * F, cam.y + fy * F, cam.z + fz * F]), d = hit ? hit.t * F : F * .6, dt = Math.min(.2, Math.max(0, v.t - aimT)); far0 = far0 < 0 || v.t - aimT > .5 ? d : M.damp(far0, d, 7, dt); aimT = v.t;
+      const half = Math.pow(1.22, Math.round(Math.log(M.clamp(far0 * Math.tan(cam.fov / 2) * asp * 1.3 + 2, 6, 30)) / Math.log(1.22)));      /* in steps, or the edges would crawl */
+      s0 = M.lerp(s0, half, near); x0 = M.lerp(x0, cam.x + fx * far0, near); y0 = M.lerp(y0, cam.y + fy * far0, near); z0 = M.lerp(z0, cam.z + fz * far0, near);
+    } else far0 = -1;
+    fitShadow(sh[0], x0, y0, z0, s0, 130);
     shadowPass(sh[0], v.objs, 0, { high: 'full', medium: 'lite' }[R.tier] || 'cast');
     if (q.sh1) {
       const s1 = v.sh1 || 95;   /* far shadows are soft: every second frame is enough below the top setting */
