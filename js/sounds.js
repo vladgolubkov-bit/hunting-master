@@ -296,6 +296,8 @@
 
   /* ---------------- guns ----------------
      Every number follows from the load: how much powder, how heavy and fast the bullet, how wide the barrel */
+  /* calls.js builds the animals of the far tours from the same parts */
+  Y.parts = { K, seq, rr, pick, wings, bark, howl, grunt, squeal, rnd: () => R(), FORM: { DEER, ELK, WOLF, YOTE, FOX, BEAR, BIG, BOAR, HUGE, CAT, GATOR, DUCK, HEN, BUN } };
   Y.blast = W => {
     const L = W.load, gram = L[1], fast = L[2], bore = L[3], big = Math.cbrt(gram / 2.9), shot = W.kind === 'shotgun', tau = .0003 * Math.pow(big, 1.15) * (shot ? 1.6 : fast < 360 ? .8 : 1) * Math.pow(bore / 7.8, .4), n = Math.round(SR * (.34 + .72 * big)), hi = new Float32Array(n), lo = new Float32Array(n), out = new Float32Array(n);
     const deep = Math.pow(7.8 / bore, .45) / Math.pow(big, .55) * (shot ? .82 : 1), body = fast < 360 && !shot ? .45 : Math.min(1.2, .55 + .47 * big), room = .8 + .3 * big;
@@ -370,7 +372,7 @@
   /* ---------------- what the land sends back: a stereo echo for each place ----------------
      db: how loud the general roar is a tenth of a second after a rifle shot, against the shot. last: seconds the deep,
      middle, high and top parts take to die. wall: something big to bounce off, as [seconds, dB, how dull, how long, side] */
-  const LAND = {
+  const LAND = Y.LAND = {
     camp: { sec: 2.8, db: -25, last: [1.7, 1.4, .7, .25], wall: [[.5, -29, 1700, .09, -.5], [.95, -27, 1000, .2, .4]] },
     forest: { sec: 2.8, db: -21, last: [2, 1.7, .95, .35], wall: [[.21, -25, 2500, .08, .5], [.46, -29, 1500, .15, -.6], [.9, -34, 950, .28, .3]] },
     canyon: { sec: 4.2, db: -29, last: [2.6, 2.2, 1.1, .4], wall: [[.3, -14, 4400, .03, -.7], [.52, -16, 3400, .04, .75], [.83, -20, 2500, .06, -.35], [1.22, -24, 1800, .085, .5], [1.78, -30, 1250, .13, -.6], [2.45, -36, 900, .2, .3]] },
@@ -392,7 +394,9 @@
   };
 
   /* ---------------- making them. The same name always gives the same sound ---------------- */
-  Y.make = (set, id, name, v, rate) => { const c = set === 'air' ? Y.AIR[id] : Y.CALLS[id] && Y.CALLS[id][name]; if (!c) return null; const seed = M.hash(set + id + name + v); SR = rate || Y.rate; R = M.rng(seed); const got = c.make(v).map((p, i) => { R = M.rng(seed + 77 * (i + 1)); return [p[0], p[1], p[2]()]; }); return level(mix(got), c.db); };
+  Y.make = (set, id, name, v, rate) => { const c = set === 'air' ? Y.AIR[id] : Y.CALLS[id] && Y.CALLS[id][name]; if (!c) return null; const seed = M.hash(set + id + name + v); SR = rate || Y.rate; R = M.rng(seed); const got = c.make(v).map((p, i) => { R = M.rng(seed + 77 * (i + 1)); return [p[0], p[1], p[2]()]; }), x = mix(got); return level(c.pitch ? slide(x, c.pitch) : x, c.db); };
+  /* the same call from a smaller or a larger animal */
+  const slide = (x, k) => { const n = Math.floor((x.length - 1) / k), o = new Float32Array(n); for (let i = 0; i < n; i++) { const u = i * k, j = u | 0; o[i] = x[j] + (x[j + 1] - x[j]) * (u - j); } return o; };
   Y.shot = (W, v, rate) => { SR = rate || 44100; R = M.rng(M.hash('shot' + W.id + (v || 0))); return Y.blast(W); };
   Y.piece = (f, seed, rate) => { SR = rate || 44100; R = M.rng(seed); return f(); };
   Y.land = (place, rate) => { SR = rate || 44100; return Y.echo(place); };

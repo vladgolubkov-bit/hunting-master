@@ -12,7 +12,7 @@
   const ORGAN = { brain: [4.2, 'Brain shot'], heart: [3.4, 'Heart shot'], lung: [1.9, 'Lung shot'] };
   /* hit comes from fauna.hit; power is the draw strength 0..1 */
   Q.shot = (w, lv, hit, power) => {
-    const o = ORGAN[hit.organ], mul = o ? o[0] : ZONE[hit.zone];
+    const o = ORGAN[hit.organ], mul = o ? o[0] : ZONE[hit.zone] || .5;
     /* quality 0.4 for a leg up to 3 for the exact centre of the heart or brain */
     const q = .4 + 2.6 * Math.pow(hit.acc, 1.4) * (EDGE[hit.zone] && !o ? .3 : 1);
     return { dmg: Q.dmg(w, lv) * mul * (.35 + .65 * power), q, crit: !!o && hit.organ !== 'lung', vital: !!o, name: o ? o[1] : hit.part ? hit.part + ' hit' : NAME[hit.zone], bleed: hit.organ === 'lung' ? .55 : 0, acc: hit.acc };
@@ -31,13 +31,13 @@
   /* the numbers on a weapon's page. up: 1 when more is better, -1 when less is. bar: 0 to 1, longer is better.
      cut: rounded the way it is shown, so that differences add up on screen */
   Q.STATS = [
-    { id: 'dmg', name: 'Damage', up: 1, get: (w, l) => Q.dmg(w, l) * (w.pellets || 1), bar: v => Math.sqrt(v / 560), cut: Math.round, txt: v => String(Math.round(v)) },
+    { id: 'dmg', name: 'Damage', up: 1, get: (w, l) => Q.dmg(w, l) * (w.pellets || 1), bar: v => .05 + .95 * Math.log(v / 26) / Math.log(84), cut: Math.round, txt: v => String(Math.round(v)) },
     { id: 'vel', name: 'Speed', up: 1, get: (w, l) => Q.vel(w, l), bar: v => .07 + .93 * Math.log(v / 30) / Math.log(34), cut: Math.round, txt: v => Math.round(v) + ' m/s' },
     { id: 'fall', name: 'Drop at 40 m', up: -1, get: (w, l) => Math.max(0, Q.fall(w, l, 40)), bar: v => 1 - Math.sqrt(v / 4.2), cut: v => v < .995 ? Math.round(v * 100) / 100 : Math.round(v * 10) / 10, txt: v => v < .995 ? Math.round(v * 100) + ' cm' : v.toFixed(1) + ' m' },
     { id: 'pace', name: 'Time per shot', up: -1, get: (w, l) => Q.pace(w, l), bar: v => 1 - v / 3.1, cut: v => Math.round(v * 100) / 100, txt: v => v.toFixed(2) + ' s' },
     { id: 'aim', name: 'Steadiness', up: -1, get: (w, l) => Q.spread(w, l), bar: v => 1 - Math.sqrt(v / 2.6), cut: v => Math.round(v * 100) / 100, txt: v => v.toFixed(2) + '°' },
-    { id: 'kick', name: 'Recoil', up: -1, get: w => Q.recoil(w), bar: v => 1 - Math.sqrt(v / 72), cut: v => v < 1 ? Math.round(v * 10) / 10 : Math.round(v), txt: v => v ? (v < 1 ? v.toFixed(1) : Math.round(v)) + ' ft-lb' : 'None' },
-    { id: 'noise', name: 'Heard from', up: -1, get: w => w.noise, bar: v => 1 - Math.sqrt(v / 190), cut: Math.round, txt: v => Math.round(v) + ' m' }
+    { id: 'kick', name: 'Recoil', up: -1, get: w => Q.recoil(w), bar: v => 1 - Math.sqrt(v / 190), cut: v => v < 1 ? Math.round(v * 10) / 10 : Math.round(v), txt: v => v ? (v < 1 ? v.toFixed(1) : Math.round(v)) + ' ft-lb' : 'None' },
+    { id: 'noise', name: 'Heard from', up: -1, get: w => w.noise, bar: v => 1 - Math.sqrt(v / 212), cut: Math.round, txt: v => Math.round(v) + ' m' }
   ];
   Q.reach = (w, d) => 1 + Math.min(1, d / (w.kind === 'bow' || w.kind === 'crossbow' ? 90 : 220));
   /* points for one hit: the share of health it took, times how close it was to the heart or brain */
@@ -68,13 +68,17 @@
   Q.ranks = (had, medals) => Object.fromEntries(HM.TOURS.map((t, i) => { const q = Object.assign({ bronze: 0, silver: 0, gold: 0, master: 0 }, had && had[t.id]), m = medals && medals[i]; if (!(had && had[t.id]) && m in q) q[m] = 1; return [t.id, q]; }));
   Q.newProfile = (user, name) => ({
     v: 1, user, name: name || 'Hunter ' + (100 + M.hash(user) % 900), made: Date.now(), gold: HM.START_GOLD,
-    cards: {}, level: { longbow: 1 }, slots: ['longbow', null], open: 1, best: [0, 0, 0, 0], medals: [null, null, null, null], ranks: Q.ranks(),
+    cards: {}, level: { longbow: 1 }, slots: ['longbow', null], open: 1, best: HM.TOURS.map(() => 0), medals: HM.TOURS.map(() => null), ranks: Q.ranks(),
     stats: { hunts: 0, kills: 0, shots: 0, hits: 0, vitals: 0, hearts: 0, brains: 0, earned: 0, chests: 0, far: 0 },
-    book: {}, day: { d: 0, got: [0, 0, 0] }, seen: {}, set: { sens: 1, vol: .8, music: .5, invert: false, quality: 'auto' }
+    book: {}, day: { d: 0, got: [0, 0, 0] }, seen: {}, more: { open: 1, ranks: {} }, set: { sens: 1, vol: .8, music: .5, invert: false, quality: 'auto' }
   });
+  /* what a hunter reached in tours 5 to 8, kept a second time. A copy of the game from before those tours knows only four
+     and would cut the rest off when it saves, but it leaves this alone */
+  Q.keep = p => { p.more = { open: p.open, ranks: Object.fromEntries(HM.TOURS.slice(4).map(t => [t.id, Object.assign({}, p.ranks[t.id])])) }; };
   /* fill gaps so that older saves keep working */
   Q.fixProfile = p => {
-    const d = Q.newProfile(p.user || 'hunter', p.name), had = p.ranks;
+    const old = !p.more, far = p.more && typeof p.more === 'object' ? p.more : { open: 1, ranks: {} }, d = Q.newProfile(p.user || 'hunter', p.name), had = Object.assign({}, p.ranks);
+    for (const t of HM.TOURS.slice(4)) { const a = had[t.id], b = far.ranks && far.ranks[t.id]; if (b && (!a || (+b.master || 0) > (+a.master || 0))) had[t.id] = b; } p.open = Math.max(p.open | 0, far.open | 0);
     for (const k in d) if (p[k] === undefined || p[k] === null) p[k] = d[k];
     for (const k of ['stats', 'set', 'day']) p[k] = Object.assign({}, d[k], p[k]);
     p.level.longbow = p.level.longbow || 1;
@@ -84,7 +88,9 @@
     p.gold = Math.max(0, Math.round(+p.gold || 0));
     while (p.best.length < HM.TOURS.length) { p.best.push(0); p.medals.push(null); }
     p.ranks = Q.ranks(had, p.medals);
-    return p;
+    /* whoever had already mastered Frostpeak when it was the last tour goes straight on to the next one. news: told once, in camp */
+    if (old) { p.news = p.stats.hunts ? 1 : 0; if (p.open === 4 && p.ranks.peak.master) { p.open = 5; p.news = 2; } }
+    Q.keep(p); return p;
   };
   Q.need = (p, id) => { const lv = p.level[id] || 0; return lv >= HM.MAX_LEVEL ? 0 : HM.RARITY[HM.W[id].rarity].need[lv]; };
   /* gold for the next step: unlocking is free, every upgrade after it costs more than the last */
@@ -121,8 +127,8 @@
     while (left-- > 0) { let b = -1, bv = 0; got.forEach((k, i) => { const v = n[k] / piles[i], pool = Q.pool(k, open).length; if (piles[i] < Math.min(n[k], pool) && v > bv) { bv = v; b = i; } }); if (b < 0) break; piles[b]++; }
     const out = [];
     got.forEach((k, i) => {
-      /* a random order in which weapons from the newest tour tend to come first */
-      const pool = Q.pool(k, open).map(w => ({ id: w.id, o: Math.pow(rnd(), 1 / (w.tour === open - 1 ? 2.6 : 1)) })).sort((a, b) => b.o - a.o).map(q => q.id);
+      /* a random order in which weapons from the newest tour tend to come first. Deep into the far tours the old ones step back */
+      const fresh = w => { const q = open - 1 - w.tour; return open <= 4 ? q ? 1 : 2.6 : [5, 2.4, 1.3][q] || .6; }, pool = Q.pool(k, open).map(w => ({ id: w.id, o: Math.pow(rnd(), 1 / fresh(w)) })).sort((a, b) => b.o - a.o).map(q => q.id);
       let rest = n[k];
       for (let j = 0; j < piles[i]; j++) { const last = j === piles[i] - 1, c = last ? rest : Math.max(1, Math.min(rest - (piles[i] - 1 - j), Math.round(rest / (piles[i] - j) * (.7 + rnd() * .6)))); out.push({ id: pool[j], n: c }); rest -= c; }
     });
@@ -142,7 +148,7 @@
      shows twice in a row. After the first purchase the day's set stays, even if a new tour opens */
   Q.market = (day, p) => {
     const open = p.day.d === day && p.day.open ? p.day.open : p.open;
-    return HM.MARKET.map((m, i) => { const pool = Q.pool(m.rarity, open), n = pool.length; return Object.assign({ slot: i, id: pool[(day + i) % n].id }, m); });
+    return HM.MARKET.map((m, i) => { const pool = Q.pool(m.rarity, open).filter(w => open <= 4 || w.tour >= open - 3), n = pool.length; return Object.assign({ slot: i, id: pool[(day + i) % n].id }, m); });
   };
   Q.marketLeft = (p, slot, day) => HM.MARKET[slot].stock - (p.day.d === day ? p.day.got[slot] : 0);
   Q.buyMarket = (p, slot, day) => {
@@ -164,7 +170,7 @@
     if (pay.md && rank(pay.md.id) > rank(p.medals[tourIx])) p.medals[tourIx] = pay.md.id;
     /* the next tour opens with the last Master hunt it takes, and only for hunters who had this one open themselves */
     if (pay.md && pay.md.id === 'master' && !Q.missing(p, tourIx) && p.open === tourIx + 1 && p.open < HM.TOURS.length) { p.open++; out.unlocked = HM.TOURS[p.open - 1]; }
-    return out;
+    Q.keep(p); return out;
   };
 
   /* ---------- names ---------- */

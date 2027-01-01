@@ -1,6 +1,6 @@
 # Hunting Master
 
-A 3D first-person hunting game that runs in the browser, on a computer or a phone. Earn gold by placing clean shots, open chests for weapon cards, and work up from a longbow to scoped rifles across four hunting grounds. Up to four hunters can share a hunt.
+A 3D first-person hunting game that runs in the browser, on a computer or a phone. Earn gold by placing clean shots, open chests for weapon cards, and work up from a longbow to the largest rifles ever made across eight hunting grounds, from an autumn forest to a valley inside a volcano. Up to four hunters can share a hunt.
 
 There is nothing to install or build. It is plain JavaScript and WebGL2 with no libraries.
 
@@ -65,7 +65,7 @@ A username opens its profile, on any device. Anyone who types the same username 
 
 Bushes and cacti slow you down when you run into them, so go around them to keep your speed.
 
-## The four tours
+## The eight tours
 
 | Tour | Main target | Weapons it brings | Bronze | Silver | Gold | Master |
 |---|---|---|---|---|---|---|
@@ -73,8 +73,28 @@ Bushes and cacti slow you down when you run into them, so go around them to keep
 | 2. Redrock Canyon | Pronghorn | Crossbows, compounds, a .22 | 1,600 | 4,000 | 7,000 | 11,000 |
 | 3. Blackwater Bayou | Wild boar | Shotgun, lever-actions, scoped crossbows | 3,000 | 7,000 | 12,000 | 19,000 |
 | 4. Frostpeak | Bull elk | Long-range rifles | 8,000 | 20,000 | 40,000 | 70,000 |
+| 5. Sunfire Savanna | Wildebeest and zebra | Safari rifles | 12,000 | 27,000 | 50,000 | 80,000 |
+| 6. Tigerfall | Sambar and water buffalo | Jungle guns and silent bows | 15,000 | 34,000 | 62,000 | 100,000 |
+| 7. Mammoth Steppe | Steppe bison and giant elk | Big-bore rifles and tusk bows | 30,000 | 68,000 | 124,000 | 200,000 |
+| 8. Emberfall Caldera | Parasaurs | The largest guns ever made | 36,000 | 80,000 | 148,000 | 240,000 |
 
-Ten hunts with a Master score open the next tour. The tour's card and the results show how many you have. Tours that were open before this rule stay open.
+| Tour | Dangerous and rare | What the land does |
+|---|---|---|
+| 5. Sunfire Savanna | Hyena packs, lions, elephants, Kingmane, Grandfather Tusk | Herds drift to the waterhole. The dry riverbed hides you, and the rock hill gives a view over the plain |
+| 6. Tigerfall | Tigers, black panthers, temple crocodiles, dragon lizards, Moonfang | Rain covers the noise you make, and the noise behind you |
+| 7. Mammoth Steppe | Mammoths, dire wolves, sabertooths, woolly rhinos, Frosttusk | Blizzards take the view from everybody for about twenty seconds. The hot spring stays green, so animals gather there |
+| 8. Emberfall Caldera | Raptor packs, triceratops, The Last King | Lava burns, geysers scald and hide you, and tremors make the herds bolt |
+
+How the dangerous ones behave:
+
+- Cats, hyenas, dire wolves and raptors follow you and try to get behind you. They stop while you look at them.
+- Packs attack together.
+- Elephants and mammoths bluff once. The second charge is real.
+- The dragon lizard's bite is poisonous for a few seconds.
+
+Ten hunts with a Master score open the next tour. The tour's card and the results show how many you have. Tours that were open before this rule stay open. Whoever already had a Master in Frostpeak when tours 5 to 8 arrived starts with Sunfire Savanna open.
+
+A locked tour can be scouted: two minutes alone in it, and nothing that happens there counts.
 
 A hunt pays gold for its score, its medal, its accuracy and its vital shots. Points past the Master score are worth a quarter, so one huge hunt does not pay for everything.
 
@@ -88,9 +108,17 @@ Cards unlock a weapon. After that, each level takes more cards and more gold tha
 
 ## Sound and recoil
 
-There are no sound files. `js/sounds.js` builds each animal's calls from its voice: pitch, breath, roughness and the shape of its throat. It builds each gunshot from what the gun fires. The speaker button on an animal in the field guide, or on a weapon's page, plays it.
+There are no sound files. `js/sounds.js` and `js/calls.js` build each animal's calls from its voice: pitch, breath, roughness and the shape of its throat. The extinct ones are guesses from their skulls, crests and living relatives. It builds each gunshot from what the gun fires. The speaker button on an animal in the field guide, or on a weapon's page, plays it.
 
 Every gun in `js/data.js` has a `load`: bullet weight and powder weight in grams, speed in meters per second, bore in millimeters, and the weight of the gun in kilograms. The sound of the shot and the recoil both come from those five numbers. A heavier bullet, more powder or a lighter gun kicks harder. The weapon page shows recoil in foot-pounds, the unit recoil charts use.
+
+## Put a new version online
+
+Upload the new files on the repository's page (Add file, Upload files) and commit. GitHub Pages shows them a minute or two later.
+
+Nobody has to reload. While a player is in camp, the game looks at `index.html` every two minutes and after each hunt. When `HM_VERSION` in it has changed, the game downloads the new files, shows "Updating" for a moment, and signs the player back in, in the same party. It never does this during a hunt. Inside Claude the number is missing and the check is off, because Claude reloads the page by itself.
+
+If you change a file by hand on GitHub, change `HM_VERSION` in `index.html` too. Any other letters and numbers will do. Without that, open pages keep the old version until someone reloads them.
 
 ## Change the game
 
@@ -101,14 +129,17 @@ Almost every number is in `js/data.js`: weapons and their tour (`tour: 0` is the
 | `js/data.js` | Weapons, chests, animals, tours and prices |
 | `js/rules.js` | Scoring, gold, cards, chests and the daily market |
 | `js/hunt.js` | The hunt itself: shots, hits and how animals behave |
-| `js/world.js` | The four hunting grounds and the camp |
+| `js/world.js` | The first four hunting grounds and the camp |
+| `js/lands.js` | Tours 5 to 8: the land, its plants, ruins, ice, lava and weather |
 | `js/fauna.js`, `js/arms.js`, `js/mesh.js` | Animals, weapons and plants, all drawn by code |
+| `js/beasts.js` | The animals of tours 5 to 8 |
 | `js/leaves.js` | Paints the leaves, needles and moss that the trees and bushes are covered with |
 | `js/motion.js` | How animals walk, run and fall |
 | `js/gl.js`, `js/shaders.js`, `js/view.js` | Drawing |
 | `js/net.js`, `js/party.js` | Saving and playing together |
 | `js/ui.js`, `js/hud.js`, `css/style.css` | Menus, controls and layout |
 | `js/sounds.js` | How each animal, gunshot and echo sounds, made by code |
+| `js/calls.js` | The voices of the animals in tours 5 to 8, and the echo there |
 | `js/audio.js` | Plays the sounds, with distance, direction and echo |
 | `js/main.js` | Starts everything and moves between screens |
 | `firebase-config.js`, `database.rules.json` | Your Firebase settings and its access rules |

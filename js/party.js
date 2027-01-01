@@ -29,7 +29,8 @@
     code = PT.cleanCode(code) || PT.newCode(); const n = net(); PT.name = HM.save.p.name; PT.w = HM.save.p.slots[0]; PT.out = []; PT.seen = {}; PT.peers = {}; PT.code = '';
     const ok = await n.join(code); PT.solo = !ok; PT.code = code; const others = PT.list().filter(q => !q.me);
     if (others.length >= HM.MAX_PARTY) { await n.leave(); PT.code = ''; return 'full'; }
-    PT.j = others.reduce((m, q) => Math.max(m, q.j + 1), Date.now()); PT.st = 'camp'; PT.share(); PT.advert(); PT.ev.emit('peers'); HM.store.set('party', code); return ok ? 'ok' : 'off';
+    /* a hunter who only moved to a new version of the game keeps the place in line, and so the lead */
+    const kept = PT.keep && PT.keep.code === code ? PT.keep.j : 0; PT.keep = null; PT.j = kept || others.reduce((m, q) => Math.max(m, q.j + 1), Date.now()); PT.st = 'camp'; PT.share(); PT.advert(); PT.ev.emit('peers'); HM.store.set('party', code); return ok ? 'ok' : 'off';
   };
   PT.advert = () => { const n = net(); if (!n || !n.canPlay()) return; const l = PT.list(); if (PT.leads() && PT.code && !PT.hidden) n.advertise({ code: PT.code, n: PT.name, c: l.length, st: l.some(q => q.st === 'hunt') ? 'hunt' : 'camp', t: PT.hunt ? PT.hunt.ix : -1 }); else n.advertise(null); };
   PT.leave = async () => { const n = net(); PT.hunt = null; PT.code = ''; PT.peers = {}; if (n) { n.advertise(null); await n.leave(); } };
@@ -85,6 +86,6 @@
   const ok = d => d.every(v => typeof v !== 'number' || isFinite(v));
   PT.hear = (id, t, d, H, name) => {
     if (!ok(d)) return; const a = H.byId[d[0]];
-    if (t === 's') { if (HM.WEAPONS[d[0]]) H.remoteShot(d.map(Number), id); } else if (t === 'h') { if (!a) return; if (H.host) H.wound(a, M.clamp(+d[1], 0, 4000), M.clamp(+d[2], 0, 60), id, +d[3], +d[4]); a.flinch = 1; a.hurt = true; PT.ev.emit('hit', { a, id }); } else if (t === 'k') { if (a && a.state !== 'dead') H.fell(a, id); const K = HM.KINDS[d[1]]; if (K) PT.ev.emit('kill', { id, name, kind: K, shot: String(d[2] || '').slice(0, 20), dist: +d[3] || 0, pts: +d[4] || 0 }); } else if (t === 'a') { if (d[0] === PT.id()) { const b = H.byId[d[2]]; H.hurt(M.clamp(+d[1], 0, 80), b || { x: H.me.x + 1, z: H.me.z, kind: HM.KINDS[0] }); } } else if (t === 'n') { const K = HM.KINDS[d[0]]; if (K) H.ev.emit('rare', { kind: K, x: +d[1], z: +d[2] }); } else if (t === 'p') PT.ev.emit('ping', { id, name, x: +d[0], y: +d[1], z: +d[2] });
+    if (t === 's') { if (HM.WEAPONS[d[0]]) H.remoteShot(d.map(Number), id); } else if (t === 'h') { if (!a) return; if (H.host) H.wound(a, M.clamp(+d[1], 0, 30000), M.clamp(+d[2], 0, 400), id, +d[3], +d[4]); a.flinch = 1; a.hurt = true; PT.ev.emit('hit', { a, id }); } else if (t === 'k') { if (a && a.state !== 'dead') H.fell(a, id); const K = HM.KINDS[d[1]]; if (K) PT.ev.emit('kill', { id, name, kind: K, shot: String(d[2] || '').slice(0, 20), dist: +d[3] || 0, pts: +d[4] || 0 }); } else if (t === 'a') { if (d[0] === PT.id()) { const b = H.byId[d[2]]; H.hurt(M.clamp(+d[1], 0, 80), b || { x: H.me.x + 1, z: H.me.z, kind: HM.KINDS[0] }); } } else if (t === 'n') { const K = HM.KINDS[d[0]]; if (K) H.ev.emit('rare', { kind: K, x: +d[1], z: +d[2] }); } else if (t === 'p') PT.ev.emit('ping', { id, name, x: +d[0], y: +d[1], z: +d[2] });
   };
 })(typeof window !== 'undefined' ? window : globalThis);

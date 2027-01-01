@@ -1,5 +1,5 @@
 /* Hunting Master: the hunting grounds. Builds terrain, plants, light and weather for
-   the camp and the four tours, and answers "what is at x, z?" for everything else.
+   the camp and the first four tours (lands.js has the others), and answers "what is at x, z?" for everything else.
    No drawing code here, so the same file runs in tests without a screen. */
 (function (root) {
   'use strict';
@@ -162,7 +162,12 @@
 
   /* plants that catch at a hunter's legs: how far each one reaches at its usual size, whether it is
      a cactus, and whether it is too solid to push through */
-  const SNAG = { bush: [.95, 0, 0], bushRed: [.9, 0, 0], sage: [.72, 0, 0], snowbush: [.8, 0, 0], pear: [.6, 1, 0], saguaro: [.42, 1, 1] };
+  /* landmarks are too large for one cylinder: a list of them, each [x, z, radius, foot, top] in the model's own space */
+  const HULL = {};
+  /* how wide a shadow each one bakes into the ground */
+  const BIG = { pine: 2.6, pineB: 2.3, spruce: 1.9, maple: 3.3, oak: 4, birch: 2.2, cypress: 3.4, hoodoo: 2, boulder: 2.3, saguaro: .5, dead: .9, swampDead: 1 };
+  HM.lands = { BIOMES, SOLID, STONE, COVER, HULL, BIG };
+  const SNAG = HM.lands.SNAG = { bush: [.95, 0, 0], bushRed: [.9, 0, 0], sage: [.72, 0, 0], snowbush: [.8, 0, 0], pear: [.6, 1, 0], saguaro: [.42, 1, 1] };
 
   function prepEnv(e) {
     const o = Object.assign({}, e);
@@ -171,7 +176,7 @@
     ['fog', 'skyP', 'cloud', 'terr', 'grade'].forEach(k => { o[k] = F(e[k]); });
     o.sway = F([o.swayDir[0], o.swayDir[1], e.sway[2], e.sway[3]]);
     o.grass = F([e.grass[0], e.grass[1], e.grass[2], 0]);
-    o.tip = F(M.lin(e.tip)); o.snowC = F([.84, .88, .96]);
+    o.tip = F(M.lin(e.tip)); o.snowC = F(e.snowC || [.84, .88, .96]); o.land = F(e.land || [0, 0, 0, 0]); o.spring = F(e.spring || [0, 0, 0, 0]);
     o.ground = F(e.ground.flatMap(h => h === '#ffffff' ? [.84, .88, .96] : M.lin(h)));
     o.amb = e.amb.map(a => ({ p: F(a.p), n: a.n, a: F(a.a), b: F(a.b) }));
     return o;
@@ -182,9 +187,10 @@
       opts = opts || {};
       const B = BIOMES[id], seed = B.seed;
       this.id = id; this.size = 384; this.n = 192; this.R = 158; this.water = B.water;
-      this.env = prepEnv(B.env); this.ice = !!B.env.ice;
+      this.env = prepEnv(B.env); this.ice = !!B.env.ice; this.lava = !!B.env.lava; this.B = B; this.taken = []; this.vents = B.vents || [];
       const N = this.n, V = N + 1, st = this.size / N, half = this.size / 2, ns = new HM.Noise(seed);
       this.st = st; this.half = half;
+      this.ns0 = ns;
       const hs = this.heights = new Float32Array(V * V);
       let wet = 0;
       for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const y = B.height(i * st - half, j * st - half, ns); hs[j * V + i] = y; if (y < B.water) wet++; }
@@ -200,6 +206,7 @@
       this.splatN = 256;
       this.paint(B, ns);
       if (!opts.bare && HM.models && HM.models.mountains) this.back = HM.models.mountains(seed + 3, B.far);
+      if (!opts.bare && B.flow) this.flow = B.flow(this, ns);
     }
     /* ---------- terrain queries ---------- */
     h(x, z) {
@@ -214,6 +221,7 @@
     depth(x, z) { return this.ice ? 0 : Math.max(0, this.water - this.h(x, z)); }
     surface(x, z) {
       const h = this.h(x, z);
+      if (this.B.step) return this.B.step(x, z, h, this);
       if (h < this.water) return this.ice ? 'ice' : 'water';
       if (this.id === 'peak') return 'snow';
       if (this.id === 'canyon') return 'sand';
@@ -231,18 +239,24 @@
     }
     plant(B, ns, r) {
       const out = {}, sp = this.spawn, st = this;
-      const put = (kind, x, z, s, hs) => {
-        const y = this.h(x, z), a = r() * TAU, l = out[kind] || (out[kind] = []);
-        const sink = SOLID[kind] ? Math.min(.35, this.slope(x, z) * .4 * s) : .03;
-        l.push(x, y - sink, z, s, Math.cos(a), Math.sin(a), r() * 2 - 1, hs || .88 + r() * .26);
+      /* o: a landmark put there on purpose. yaw which way it faces, y how far above the ground, hs its height */
+      const put = (kind, x, z, s, hs, o) => {
+        const y = this.h(x, z), a = o && o.yaw !== undefined ? o.yaw : r() * TAU, l = out[kind] || (out[kind] = []);
+        const sink = o ? -(o.y || 0) : SOLID[kind] ? Math.min(.35, this.slope(x, z) * .4 * s) : .03;
+        l.push(x, y - sink, z, s, Math.cos(a), Math.sin(a), o && o.tone !== undefined ? o.tone : r() * 2 - 1, hs || .88 + r() * .26);
+        if (HULL[kind]) { const c = Math.cos(a), n = Math.sin(a), b = y - sink; for (const q of HULL[kind]) this.addSolid(x + (q[0] * c + q[1] * n) * s, z + (-q[0] * n + q[1] * c) * s, q[2] * s, b + (q[3] || 0) * s - .6, b + q[4] * s); }
         const q = SOLID[kind];
         if (q) this.addSolid(x, z, q[0] * s, y - 1, y + q[1] * s);
-        if (q || kind === 'log') this.addFirm(kind, l, l.length - 8);
+        if (q || HULL[kind] || kind === 'log') this.addFirm(kind, l, l.length - 8);
         if (kind === 'log') { const cx = Math.sin(a), cz = Math.cos(a); for (const t of [-1.2, -.4, .4, 1.2]) this.addSolid(x + cx * t * s, z + cz * t * s, .3 * s, y - 1, y + .5 * s); }
         const c = COVER[kind];
         if (c) { const v = { x, z, r: c * s, k: kind }, g = this.cell(x, z); this.covers.push(v); if (g >= 0) this.gv[g].push(v); }
         const b = SNAG[kind], g = b ? this.cell(x, z) : -1; if (g >= 0) this.gb[g].push({ x, z, r: b[0] * s + (b[1] ? .34 : .15), k: kind, hard: b[1], firm: b[2] });
       };
+      const free = (x, z, e) => { for (const t of this.taken) if (M.dist2(x, z, t[0], t[1]) < (t[2] + e) * (t[2] + e)) return false; return !B.keep || !B.keep(x, z, e); };
+      for (const q of B.marks || []) { put(q.k, q.x, q.z, q.s || 1, q.hs || 1, { yaw: q.yaw || 0, y: q.abs === undefined ? q.y || 0 : q.abs - this.h(q.x, q.z), tone: q.tone || 0 }); if (q.keep) this.taken.push([q.x, q.z, q.keep]); }
+      /* clumps in a certain place: [kind, x, z, how far, how many, smallest, largest] */
+      for (const q of B.groves || []) for (let k = 0, tries = 0; k < q[4] && tries < q[4] * 12; tries++) { const a = r() * TAU, d = Math.sqrt(r()) * q[3], x = q[1] + Math.cos(a) * d, z = q[2] + Math.sin(a) * d; if (this.h(x, z) < (q[7] === undefined ? .35 : q[7]) || this.slope(x, z) > 1 || !free(x, z, .4)) continue; put(q[0], x, z, q[5] + r() * (q[6] - q[5])); k++; }
       const T = B.trees, lim = this.half - 8;
       for (let z = -lim; z < lim; z += T.gap) for (let x = -lim; x < lim; x += T.gap) {
         const px = x + (r() - .5) * T.gap * .95, pz = z + (r() - .5) * T.gap * .95, h = this.h(px, pz);
@@ -251,22 +265,25 @@
         if (h < (T.wade !== undefined ? T.wade : .5)) continue;
         if (this.slope(px, pz) > .95) continue;
         if (M.dist2(px, pz, sp.x, sp.z) < 60) continue;
-        if (B.dirt(px, pz, ns) > .55 && this.id !== 'swamp' && this.id !== 'canyon') continue;
+        if (B.dirt(px, pz, ns) > .55 && this.id !== 'swamp' && this.id !== 'canyon' && !T.soil) continue;
+        if (!free(px, pz, 1.6)) continue;
         put(M.weighted(r, T.kinds), px, pz, .78 + r() * .5);
       }
       for (const p of B.plants) for (let k = 0, tries = 0; k < p[1] && tries < p[1] * 6; tries++) {
         const a = r() * TAU, d = Math.sqrt(r()) * 176, x = Math.cos(a) * d, z = Math.sin(a) * d, h = this.h(x, z);
         if (h < .35 || this.slope(x, z) > (SOLID[p[0]] ? 1.1 : .8)) continue;
-        if (M.dist2(x, z, sp.x, sp.z) < 20) continue;
+        if (M.dist2(x, z, sp.x, sp.z) < 20 || !free(x, z, .3)) continue;
+        if (p[4] && r() > p[4](x, z, ns, h)) continue;
         if (COVER[p[0]] && B.dirt(x, z, ns) > .6 && this.id === 'forest') continue;
         if (this.id === 'camp' && Math.hypot(x, z + 17) < (SOLID[p[0]] || p[0] === 'log' ? 13 : 8)) continue;
         put(p[0], x, z, p[2] + r() * (p[3] - p[2])); k++;
       }
       for (const p of B.shore) for (let k = 0, tries = 0; k < p[1] && tries < p[1] * 60; tries++) {
-        const x = (r() - .5) * 330, z = (r() - .5) * 330, h = this.h(x, z), lily = p[0] === 'lily';
+        const x = (r() - .5) * 330, z = (r() - .5) * 330, h = this.h(x, z), lily = p[0] === 'lily' || p[0] === 'lotus';
         if (lily ? h > -.25 || h < -1.6 : h > .3 || h < -.6) continue;
+        if (!free(x, z, .2)) continue;
         put(p[0], x, z, p[2] + r() * (p[3] - p[2]));
-        if (lily) out.lily[out.lily.length - 7] = this.water;
+        if (lily) { const l = out[p[0]]; l[l.length - 7] = this.water; }
         k++;
       }
       st.veg = Object.keys(out).map(k => ({ kind: k, data: new Float32Array(out[k]), count: out[k].length / 8 }));
@@ -275,9 +292,8 @@
     paint(B, ns) {
       const S = this.splatN, d = this.splat = new Uint8Array(S * S * 4), L = this.env.sun, px = this.size / S;
       const shade = new Float32Array(S * S).fill(1), crowd = new Float32Array(S * S);
-      const big = { pine: 2.6, pineB: 2.3, spruce: 1.9, maple: 3.3, oak: 4, birch: 2.2, cypress: 3.4, hoodoo: 2, boulder: 2.3, saguaro: .5, dead: .9, swampDead: 1 };
       for (const v of this.veg) {
-        const w = big[v.kind]; if (!w) continue;
+        const w = BIG[v.kind]; if (!w) continue;
         const D = HM.models && HM.models.veg ? 0 : 0, tall = (SOLID[v.kind] || [0, 6])[1] * 1.1 + D;
         for (let i = 0; i < v.count; i++) {
           const x = v.data[i * 8], z = v.data[i * 8 + 2], s = v.data[i * 8 + 3];
@@ -289,9 +305,9 @@
       for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
         const x = (i + .5) * px - this.half, z = (j + .5) * px - this.half, o = j * S + i, h = this.h(x, z), sl = this.slope(x, z);
         const dirt = M.sat(B.dirt(x, z, ns));
-        let g = B.grass(x, z, ns, h) * (1 - dirt * .9) * M.smooth(.95, .6, sl) * M.smooth(this.id === 'swamp' ? -.25 : .12, .45, h);
+        let g = B.grass(x, z, ns, h) * (1 - dirt * (B.bare || .9)) * M.smooth(.95, .6, sl) * M.smooth(this.id === 'swamp' ? -.25 : .12, .45, h);
         g *= 1 - M.sat(-Math.min(0, crowd[o] - 0)) * .5;
-        d[o * 4] = dirt * 255; d[o * 4 + 1] = M.smooth(.85, 1.3, sl) * 255; d[o * 4 + 2] = M.sat(shade[o]) * 255; d[o * 4 + 3] = M.sat(g) * 255;
+        d[o * 4] = dirt * 255; d[o * 4 + 1] = Math.max(M.smooth(.85, 1.3, sl), B.rock ? M.sat(B.rock(x, z, ns, h)) : 0) * 255; d[o * 4 + 2] = M.sat(shade[o]) * 255; d[o * 4 + 3] = M.sat(g) * 255;
       }
     }
     stamp(f, S, px, x, z, rx, rz, dx, dz, amt) {
@@ -411,7 +427,7 @@
         if (Math.hypot(x, z) > this.R - 8) continue;
         const dep = this.depth(x, z), sl = this.slope(x, z);
         let s = 0;
-        if (o.wet) { if (dep < o.wet) s -= 50; } else if (dep > (o.wade || .25)) s -= 50;
+        if (o.wet) { if (dep < o.wet) s -= 50; } else if (dep > (this.lava ? 0 : o.wade || .25) || (this.lava && this.h(x, z) < this.water + .5)) s -= 50;
         if (sl > .7) s -= 30 * sl;
         if (this.near(x, z, 1.2, q => (q.x - x) * (q.x - x) + (q.z - z) * (q.z - z) < (q.r + .8) * (q.r + .8))) s -= 25;
         if (o.from) for (const f of o.from) { const e = Math.sqrt(M.dist2(x, z, f[0], f[1])); if (o.min && e < o.min) s -= (o.min - e); if (o.max && e > o.max) s -= (e - o.max) * .3; }

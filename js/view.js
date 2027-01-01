@@ -34,9 +34,11 @@
   const amb = () => { const e = world.env; return [e.sunCol[0] * .22 + e.sky[0], e.sunCol[1] * .22 + e.sky[1], e.sunCol[2] * .22 + e.sky[2]]; };
   const lit = (c, k) => { const a = amb(); return [c[0] * a[0] * (k || 1), c[1] * a[1] * (k || 1), c[2] * a[2] * (k || 1)]; };
   const LN = M.lin;
-  const SOIL = { forest: '#8a6e4a', camp: '#8a6e4a', canyon: '#d49a62', swamp: '#5b4a36', peak: '#f2f7ff' };
+  const SOIL = { forest: '#8a6e4a', camp: '#8a6e4a', canyon: '#d49a62', swamp: '#5b4a36', peak: '#f2f7ff', savanna: '#c9935a', jungle: '#5b4a36', steppe: '#c9cdd0', caldera: '#4a4244' };
   V.puff = (type, x, y, z, o) => {
     o = o || {}; const n = k => Math.round(k * (R.tier === 'low' ? .5 : 1));
+    if (type === 'splash' && world.lava) type = 'ember';
+    if (type === 'ember') { for (let i = 0; i < n(o.n || 16); i++) spawn({ x: x + rnd(-.3, .3), y, z: z + rnd(-.3, .3), vx: rnd(-1.4, 1.4), vy: rnd(1.5, 4.6), vz: rnd(-1.4, 1.4), s: rnd(.02, .06), life: rnd(.5, 1.3), c: i % 3 ? [5, 1.6, .2] : [3, .6, .06], a: 1, sh: 0, ad: 1, grav: 7, drag: .5 }); return; }
     /* leaves torn off a bush, or bits of a cactus */
     if (type === 'leaf') { const c = [o.c, o.c2 || o.c].map(q => lit(LN(q), 1.15)); for (let i = 0; i < n(o.n || 9); i++) spawn({ x: x + rnd(-.3, .3), y: y + rnd(-.25, .3), z: z + rnd(-.3, .3), vx: rnd(-1, 1) + (o.vx || 0) * .3, vy: rnd(.3, 1.7), vz: rnd(-1, 1) + (o.vz || 0) * .3, s: rnd(.016, .032), w: .55, life: rnd(.7, 1.5), c: c[i % 2], a: 1, sh: 1, grav: 2.6, drag: 1.6, vr: rnd(-7, 7) }); return; }
     if (type === 'dust') { const c = lit(LN(o.c || SOIL[world.id]), 1.1); for (let i = 0; i < n(o.n || 9); i++) spawn({ x, y: y + .03, z, vx: rnd(-1, 1) * 1.1, vy: rnd(.3, 1.7), vz: rnd(-1, 1) * 1.1, s: rnd(.05, .13), g: .5, life: rnd(.45, .95), c, a: .5, sh: 0, drag: 3 }); for (let i = 0; i < n(6); i++) spawn({ x, y: y + .03, z, vx: rnd(-1.6, 1.6), vy: rnd(1.2, 3), vz: rnd(-1.6, 1.6), s: rnd(.008, .022), life: rnd(.4, .8), c: lit(LN(o.c || SOIL[world.id]), .8), a: 1, sh: 1, grav: 9, drag: .4, vr: rnd(-9, 9) }); } else if (type === 'chips') { for (let i = 0; i < n(12); i++) spawn({ x, y, z, vx: rnd(-1.6, 1.6) - (o.dir ? o.dir[0] * 1.6 : 0), vy: rnd(.2, 2.4), vz: rnd(-1.6, 1.6) - (o.dir ? o.dir[2] * 1.6 : 0), s: rnd(.01, .028), life: rnd(.4, .9), c: lit(LN(i % 2 ? '#b98d5c' : '#7a5636')), a: 1, sh: 1, grav: 9, drag: .6, vr: rnd(-12, 12) }); V.puff('dust', x, y, z, { n: 3, c: '#a98763' }); } else if (type === 'stone') { for (let i = 0; i < n(9); i++) spawn({ x, y, z, vx: rnd(-2, 2), vy: rnd(.4, 2.6), vz: rnd(-2, 2), s: .012, life: rnd(.15, .4), c: [3, 2.1, 1], a: 1, sh: 0, ad: 1, grav: 7 }); V.puff('dust', x, y, z, { n: 4, c: '#a9a59c' }); } else if (type === 'splash') { for (let i = 0; i < n(14); i++) spawn({ x, y, z, vx: rnd(-1.3, 1.3), vy: rnd(1.4, 3.6), vz: rnd(-1.3, 1.3), s: rnd(.014, .035), life: rnd(.45, .8), c: lit([.75, .85, .9]), a: .8, sh: 0, grav: 9, drag: .3 }); spawn({ x, y: y + .02, z, s: .15, g: 1.6, life: 1, c: lit([.7, .8, .85]), a: .5, sh: 3, flat: true, drag: 0 }); } else if (type === 'fur') { const c = lit(o.c || [.4, .3, .2], 1.15); for (let i = 0; i < n(o.n || 12); i++) spawn({ x, y, z, vx: rnd(-1.2, 1.2) + (o.dir ? o.dir[0] : 0), vy: rnd(-.2, 1.5), vz: rnd(-1.2, 1.2) + (o.dir ? o.dir[2] : 0), s: rnd(.03, .09) * (o.k || 1), g: .35, life: rnd(.4, .9), c, a: .6, sh: 0, drag: 3.4, grav: .6 }); if (o.feather) for (let i = 0; i < n(13); i++) spawn({ x, y, z, vx: rnd(-1.6, 1.6), vy: rnd(.4, 2.4), vz: rnd(-1.6, 1.6), s: rnd(.018, .036), w: 2.2, life: rnd(1.1, 2.4), c, a: .95, sh: 0, grav: 1.1, drag: 1.9, vr: rnd(-4, 4) }); } else if (type === 'vital') { const c = o.c || [3.2, 1.9, .5]; spawn({ x, y, z, s: .16, g: 2.3, life: .42, c, a: .95, sh: 3, ad: 1, drag: 0 }); spawn({ x, y, z, s: .55, g: -.8, life: .28, c, a: .6, sh: 0, ad: 1, drag: 0 }); for (let i = 0; i < n(12); i++) { const a = i / 12 * TAU; spawn({ x, y, z, vx: right[0] * Math.cos(a) * 2.6, vy: Math.sin(a) * 2.6, vz: right[2] * Math.cos(a) * 2.6, s: .022, life: .38, c, a: 1, sh: 0, ad: 1, drag: 2.5 }); } } else if (type === 'muzzle') { const d = o.dir; spawn({ x, y, z, s: .16 * (o.k || 1), g: 1.4, life: .06, c: [7, 4.4, 1.8], a: .95, sh: 0, ad: 1, drag: 0 }); spawn({ x: x + d[0] * .15, y: y + d[1] * .15, z: z + d[2] * .15, s: .09 * (o.k || 1), g: 2, life: .05, c: [9, 7, 4], a: 1, sh: 0, ad: 1, drag: 0 }); for (let i = 0; i < n(9); i++) spawn({ x: x + d[0] * i * .05, y: y + d[1] * i * .05, z: z + d[2] * i * .05, vx: d[0] * rnd(1, 4) + rnd(-.3, .3), vy: d[1] * 2 + rnd(0, .6), vz: d[2] * rnd(1, 4) + rnd(-.3, .3), s: rnd(.05, .1) * (o.k || 1), g: .55, life: rnd(.5, 1.2), c: lit([.7, .7, .7]), a: .28 * (o.thin || 1), sh: 0, drag: 3 }); } else if (type === 'step') { for (let i = 0; i < n(3); i++) spawn({ x: x + rnd(-.1, .1), y: y + .04, z: z + rnd(-.1, .1), vx: rnd(-.4, .4), vy: rnd(.1, .6), vz: rnd(-.4, .4), s: rnd(.04, .08), g: .3, life: rnd(.3, .6), c: lit(LN(SOIL[world.id]), 1.1), a: .3, sh: 0, drag: 3 }); }
@@ -161,7 +163,7 @@
   }
   function markQuads(h) { const c = [2, .95, .25]; for (const q of h.marks) { const d2 = M.dist2(q.x, q.z, eye[0], eye[2]); if (d2 > 1600) continue; const a = .5 * M.sat((45 - (h.t - q.t)) / 12) * (.6 + .4 * Math.sin(V.t * 2 + q.x)); const sx = Math.cos(q.yaw) * .09, sz = -Math.sin(q.yaw) * .09; flat(q.x + sx, q.y + .05, q.z + sz, .045, .075, q.yaw, c, a, 0, 1); flat(q.x - sx, q.y + .05, q.z - sz, .045, .075, q.yaw, c, a, 0, 1); } }
 
-  const TORN = { bush: ['#5d8038', '#9cb857'], bushRed: ['#a8401f', '#e39a3c'], sage: ['#7f8c6c', '#bcc295'], snowbush: ['#e6eefc', '#84917f'], pear: ['#6f8d52', '#93a765'], saguaro: ['#5f7c48', '#8aa05a'] };
+  const TORN = { bush: ['#5d8038', '#9cb857'], bushRed: ['#a8401f', '#e39a3c'], sage: ['#7f8c6c', '#bcc295'], snowbush: ['#e6eefc', '#84917f'], pear: ['#6f8d52', '#93a765'], saguaro: ['#5f7c48', '#8aa05a'], thorn: ['#6f7238', '#b3a95e'], willow: ['#8a3a22', '#d4713a'], horsetail: ['#4d7a3e', '#a3c25f'] };
   /* listeners that turn hunt events into particles */
   V.watch = h => {
     hunt = h; const e = h.ev;
@@ -173,6 +175,24 @@
     e.on('lunge', a => V.puff('dust', a.x, a.y, a.z, { n: 8 }));
     e.on('brush', o => { const p = h.me, k = o.hard ? .8 : .45, c = TORN[o.k] || TORN.bush; V.puff('leaf', p.x + (o.x - p.x) * k, h.w.ground(p.x, p.z) + (o.hard ? .8 : .65), p.z + (o.z - p.z) * k, { c: c[0], c2: c[1], n: o.run ? 11 : 6, vx: p.vx, vz: p.vz }); });
   };
+  /* ---------------- what a place does by itself: geysers, steam, embers, blowing snow, birds far up ---------------- */
+  const SOAR = { savanna: ['vulture', 5, 82, 62, 44], jungle: ['heron', 6, -20, 40, 40], steppe: ['eagle', 2, -40, 30, 48], caldera: ['ptero', 3, 20, 70, 56] }, WIDE = {};
+  let calm0 = null; V.shake = 0;
+  function scenery(h, dt, objs) {
+    const w = h.w, e = w.env, k = h.haze || 0, near = (x, z, r) => M.dist2(x, z, eye[0], eye[2]) < r * r, few = R.tier === 'low' ? .5 : 1;
+    /* a blizzard: the same air, much thicker and whiter */
+    if (w.B.gust) { if (!calm0 || calm0.w !== w) calm0 = { w, fog: e.fog[0], col: e.fogCol.slice(), sun: e.sunCol.slice(), sway: e.sway[2], n: e.amb[0].n, fall: e.amb[0].p[1] }; e.fog[0] = calm0.fog * (1 + 7.5 * k); for (let i = 0; i < 3; i++) { e.fogCol[i] = M.lerp(calm0.col[i], [.66, .72, .8][i], k * .8); e.sunCol[i] = calm0.sun[i] * (1 - .5 * k); } e.sway[2] = calm0.sway * (1 + 1.8 * k); e.amb[0].n = calm0.n + (1300 - calm0.n) * k; e.amb[2].n = 1500 * k; e.veil = k * .94; }
+    for (const v of w.vents) {
+      if (!near(v.x, v.z, 110)) continue; const y = w.h(v.x, v.z) + .6 * v.s, white = lit([.95, .97, 1], 1.25);
+      if (v.on) { for (let i = dt * 34 * v.on * few; i > Math.random(); i--) spawn({ x: v.x + rnd(-.2, .2) * v.s, y, z: v.z + rnd(-.2, .2) * v.s, vx: rnd(-.8, .8), vy: rnd(8.5, 13.5) * Math.sqrt(v.s) * (.5 + .5 * v.on), vz: rnd(-.8, .8), s: rnd(.2, .42) * v.s, g: .55, life: rnd(1.3, 2.1), c: white, a: .62, sh: 0, grav: 9, drag: .12 }); }
+      for (let i = dt * (v.on ? 7 : 1.3) * few; i > Math.random(); i--) spawn({ x: v.x + rnd(-.5, .5), y: y + (v.on ? rnd(0, 4) : 0), z: v.z + rnd(-.5, .5), vx: rnd(.1, .9), vy: rnd(.6, 1.8), vz: rnd(-.2, .7), s: (v.on ? 1.5 : .5) * v.s, g: v.on ? 1.5 : .7, life: v.on ? 4.2 : 2.6, c: white, a: v.on ? .2 : .13, sh: 0, drag: .25 });
+    }
+    if (w.B.warm && near(w.B.warm[0], w.B.warm[1], 90)) { const q = w.B.warm; for (let i = dt * 5 * few; i > Math.random(); i--) { const a = rnd(0, TAU), d = Math.sqrt(Math.random()) * q[2]; spawn({ x: q[0] + Math.cos(a) * d, y: .2, z: q[1] + Math.sin(a) * d, vx: rnd(.1, .8), vy: rnd(.3, .9), vz: rnd(-.3, .3), s: 1, g: .9, life: 4.5, c: lit([.95, .97, 1], 1.15), a: .13, sh: 0, drag: .1 }); } }
+    if (w.lava) for (let i = dt * 9 * few; i > Math.random(); i--) { const a = rnd(0, TAU), d = rnd(4, 30), x = eye[0] + Math.cos(a) * d, z = eye[2] + Math.sin(a) * d; if (w.h(x, z) < w.water - .2) { if (Math.random() < .22) V.puff('ember', x, w.water + .05, z, { n: 7 }); else spawn({ x, y: w.water + .1, z, vx: rnd(-.3, .5), vy: rnd(.8, 2.4), vz: rnd(-.3, .5), s: rnd(.015, .04), life: rnd(1, 2.6), c: [5, 1.5, .2], a: 1, sh: 0, ad: 1, drag: .3 }); } }
+    /* birds that only ride the warm air, high above */
+    const S = SOAR[w.id]; if (S && R.tier !== 'low') { const m = F.model(S[0]); for (let i = 0; i < S[1]; i++) { const q = WIDE[w.id + i] || (WIDE[w.id + i] = { P: F.newPose(m), a: { k: 1, v: 5, fly: 1, seed: i, mo: { wp: i, am: .05, ws: 1, ph: 0, v: new Float32Array(12) } } }), line = w.id === 'jungle', T = V.t * (.1 + i * .008) + i * 1.9, r = 13 + i * 4.5, x = line ? 130 - (V.t * 4.2 + 30) % 300 + Math.abs(i - 2.5) * 2.6 : S[2] + Math.cos(T) * r, z = line ? S[3] + (i - 2.5) * 3.4 : S[3] + Math.sin(T) * r, y = S[4] + i * 2.2 + Math.sin(V.t * .3 + i) * 1.2; q.a.x = x; q.a.y = y; q.a.z = z; q.a.yaw = line ? -Math.PI / 2 : Math.atan2(-Math.sin(T), Math.cos(T)); q.a.mo.v[0] = line ? 0 : .42; q.a.mo.am = line ? .8 : .05 + .5 * M.sat(Math.sin(V.t * .37 + i * 2) * 6 - 5); q.a.mo.wp += dt * (line ? 15 : 9); F.pose(m, q.a, q.P); objs.push({ mesh: mesh('a_' + S[0], m), b: q.P.b, nb: m.n, x, y, z, r: 4, noCast: true }); } }
+    V.shake = Math.max(0, V.shake - dt * .3);
+  }
   const seenShots = new WeakSet();
   function keepTrails(h) { for (const s of h.shots) seenShots.add(s); }
 
@@ -185,9 +205,10 @@
     /* recoil: the view climbs with the gun, is shoved back, jars and settles */
     const J = p.push, big = J * J, glass = W.scope ? 1 - .6 * p.ads : 1, back = J * .07 * glass, sy = Math.sin(p.yaw), cy = Math.cos(p.yaw), jar = Math.sin(V.t * 83) * .006 * big * glass;
     const cam = { x: e[0] - sy * back, y: e[1] + J * .012, z: e[2] - cy * back, yaw: p.yaw + p.sway[0] + p.side + Math.sin(V.t * 67) * .003 * big * glass, pitch: M.clamp(p.pitch + p.sway[1] + p.rise + jar, -1.5, 1.5), fov: 2 * Math.atan(Math.tan(f0 / 2) / z * (1 + .055 * J * glass)), roll: (p.down > 0 ? Math.min(.9, (5 - p.down) * 1.6) : p.hurtT > 0 ? Math.sin(p.hurtT * 22) * .03 * p.hurtT : 0) + p.side * .55 };
+    if (V.shake > 0) { const q = V.shake * V.shake * (1 - .4 * p.ads); cam.yaw += Math.sin(V.t * 39) * .006 * q + Math.sin(V.t * 61) * .003 * q; cam.pitch += Math.sin(V.t * 47 + 1) * .007 * q; cam.y += Math.sin(V.t * 33) * .025 * q; cam.roll += Math.sin(V.t * 29) * .008 * q; }
     V.cam = cam; camAxes(cam);
     const objs = [], vm = [];
-    animalObjs(h, objs); shotObjs(h, objs); markQuads(h);
+    animalObjs(h, objs); shotObjs(h, objs); markQuads(h); scenery(h, dt, objs);
     for (const id in peers || {}) { const q = peers[id]; if (q.live) hunterObjs(id, q, objs, dt); }
     if (!h.over) weaponObjs(h, dt, vm);
     /* finished shots leave their path hanging for a moment */

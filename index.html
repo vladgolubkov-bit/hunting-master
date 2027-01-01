@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Hunting Master</title>
-<meta name="claude:search" content="Hunting Master, a 3D first-person hunting game for one to four players. Stalk deer, pronghorn, boar and elk across four hunting grounds, aim for the heart or brain, earn gold, open chests of weapon cards and unlock bows, crossbows and rifles. A campfire by a lake at sunset is the waiting screen, with a login, armory, store, field guide and co-op party.">
-<meta name="description" content="A 3D first-person hunting game for one to four players. Aim for the heart, earn gold, open chests and unlock four hunting grounds.">
+<meta name="claude:search" content="Hunting Master, a 3D first-person hunting game for one to four players. Stalk deer, boar and elk, then lions, tigers, mammoths and dinosaurs across eight hunting grounds, aim for the heart or brain, earn gold, open chests of weapon cards and unlock bows, crossbows and rifles. A campfire by a lake at sunset is the waiting screen, with a login, armory, store, field guide and co-op party.">
+<meta name="description" content="A 3D first-person hunting game for one to four players. Aim for the heart, earn gold, open chests and unlock eight hunting grounds.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1d18">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,7 +12,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f1d18'/%3E%3Cg fill='none' stroke='%23ff6a1a' stroke-width='2.6' stroke-linecap='round'%3E%3Ccircle cx='16' cy='16' r='8'/%3E%3Cpath d='M16 4v7M16 21v7M4 16h7M21 16h7'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=National+Park:wght@400;600;800&display=swap">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=d76cae5c">
 </head>
 <body>
 <canvas id="gl" aria-label="Hunting ground"></canvas>
@@ -20,28 +20,33 @@
 <div id="boot"><h1>Hunting Master</h1><p id="bootmsg">Lighting the campfire</p><i><b id="bootbar"></b></i></div>
 <noscript>Hunting Master needs JavaScript turned on.</noscript>
 
+<!-- An open page looks here now and then, and moves over when this number changes -->
+<script>window.HM_VERSION = 'b9844845fb';</script>
 <!-- To save profiles and play together outside Claude, fill in this file (see README.md) -->
-<script src="firebase-config.js"></script>
+<script src="firebase-config.js?v=9943a0aa"></script>
 
-<script src="js/util.js"></script>
-<script src="js/data.js"></script>
-<script src="js/rules.js"></script>
-<script src="js/shaders.js"></script>
-<script src="js/gl.js"></script>
-<script src="js/mesh.js"></script>
-<script src="js/leaves.js"></script>
-<script src="js/fauna.js"></script>
-<script src="js/motion.js"></script>
-<script src="js/arms.js"></script>
-<script src="js/world.js"></script>
-<script src="js/hunt.js"></script>
-<script src="js/view.js"></script>
-<script src="js/sounds.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/net.js"></script>
-<script src="js/party.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/hud.js"></script>
-<script src="js/main.js"></script>
+<script src="js/util.js?v=74d0e4c3"></script>
+<script src="js/data.js?v=50401714"></script>
+<script src="js/rules.js?v=88c8aa65"></script>
+<script src="js/shaders.js?v=7c5c3024"></script>
+<script src="js/gl.js?v=0a1c6db8"></script>
+<script src="js/mesh.js?v=e7ddcf2b"></script>
+<script src="js/leaves.js?v=77a2f2d3"></script>
+<script src="js/fauna.js?v=46e10bb7"></script>
+<script src="js/motion.js?v=f63e27f3"></script>
+<script src="js/beasts.js?v=ba069a0e"></script>
+<script src="js/arms.js?v=88722b21"></script>
+<script src="js/world.js?v=26975df4"></script>
+<script src="js/lands.js?v=8e2f71e0"></script>
+<script src="js/hunt.js?v=1832a0e7"></script>
+<script src="js/view.js?v=53dfa744"></script>
+<script src="js/sounds.js?v=942c3cee"></script>
+<script src="js/calls.js?v=70d5c0c9"></script>
+<script src="js/audio.js?v=65692e18"></script>
+<script src="js/net.js?v=8a41f0e1"></script>
+<script src="js/party.js?v=56b91d7d"></script>
+<script src="js/ui.js?v=fb96ea33"></script>
+<script src="js/hud.js?v=4e05dbb7"></script>
+<script src="js/main.js?v=891ff0ea"></script>
 </body>
 </html>

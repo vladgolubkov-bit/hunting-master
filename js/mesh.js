@@ -6,8 +6,8 @@
   const models = HM.models = HM.models || {};
   const TAU = Math.PI * 2;
 
-  /* the picture of leaves painted by leaves.js: four cells across, two down. solid: a spot with leaf everywhere, for bark and stone */
-  const CELL = HM.leafCells = { cols: 4, rows: 2, names: ['maple', 'oak', 'birch', 'shrub', 'needle', 'cypress', 'moss', 'sage'], solid: [1 - 13 / 2048, 1 - 13 / 1024] };
+  /* the picture of leaves painted by leaves.js: four cells across, three down. solid: a spot with leaf everywhere, for bark and stone */
+  const CELL = HM.leafCells = { cols: 4, rows: 3, names: ['maple', 'oak', 'birch', 'shrub', 'needle', 'cypress', 'moss', 'sage', 'acacia', 'bamboo', 'palm', 'banana'], solid: [1 - 13 / 2048, 1 - 13 / 1536] };
 
   class MB {
     constructor() { this.p = []; this.n = []; this.c = []; this.b = []; this.i = []; this.bone = [0, 0, 0]; this.mat = 0; this.xf = null; this.m = null; this.w = 0; this.wn = []; this.uv = null; this.lite = 0; }
@@ -449,6 +449,8 @@
     b.ico([.1, 7.5, 0], [1.45, .85, 1.35], 1, () => .85 + r() * .25, v => mix(B, A, v[1] * .5 + .5), { flat: true });
     return b.firm().done();
   }
+  /* lands.js grows the plants, rocks and ruins of the later tours with the same tools */
+  HM.grow = { VEG, LEAF, STONE, BARK, BLADE, trunk, sprigs, inside, heart, bough, broadleaf, conifer, deadTree, moss, shrub, wisp, fern, flowers, rock, log, lily, three, shade, nrm, add, cross, dot };
   const made = {}, firm = {};
   models.veg = k => { if (made[k]) return made[k]; const d = made[k] = VEG[k](); d.leafy = d.mat === LEAF; d.mat = new Float32Array(d.mat); return d; };
   /* the part of a plant or rock that stops a shot, as the very triangles on screen: t holds nine numbers for each,
@@ -487,6 +489,7 @@
       /* make sure they face the middle */
       for (let q = mk[0]; q < b.count; q++) if (b.n[q * 3 + 1] < 0) { b.n[q * 3] *= -1; b.n[q * 3 + 1] *= -1; b.n[q * 3 + 2] *= -1; }
     });
+    if (o.extra) o.extra(b, n);
     return b.done();
   };
 })(typeof window !== 'undefined' ? window : globalThis);

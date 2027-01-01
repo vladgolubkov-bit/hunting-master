@@ -132,7 +132,7 @@
     emptyVao = gl.createVertexArray(); gl.vertexAttrib2f(7, HM.leafCells.solid[0], HM.leafCells.solid[1]);
     quad = R.mesh({ pos: new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), idx: new Uint16Array([0, 1, 2, 0, 2, 3]) });
     /* ambient particles */
-    const r = M.rng(5), an = 900, ad = new Float32Array(an * 4);
+    const r = M.rng(5), an = 1500, ad = new Float32Array(an * 4);
     for (let i = 0; i < an * 4; i++) ad[i] = r();
     ambVao = instVao(quad, bufferOf(ad), 16); ambN = an;
     /* grass blades: tufts of five */
@@ -301,6 +301,7 @@
     if (world) {
       world.chunks.forEach(c => R.freeMesh(c.m)); R.freeMesh(world.back);
       gl.deleteTexture(world.th); gl.deleteTexture(world.ts);
+      if (world.flow) { gl.deleteBuffer(world.flow.b); gl.deleteVertexArray(world.flow.vao); }
     }
     sh.forEach(s => { s.fresh = true; });
     const g = world = { d: w, env: w.env, chunks: [], veg: [] };
@@ -331,6 +332,11 @@
     g.th = tex(V, V, gl.R32F, gl.RED, gl.FLOAT, hs, { mag: gl.NEAREST, min: gl.NEAREST });
     g.ts = tex(w.splatN, w.splatN, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, w.splat);
     g.back = R.mesh(w.back);
+    if (w.flow) {     /* seven numbers a corner: where it is, then across, along, what and how fast */
+      const b = gl.createBuffer(), v = gl.createVertexArray(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, w.flow, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12); gl.bindVertexArray(null);
+      g.flow = { b, vao: v, n: w.flow.length / 7 };
+    }
     w.veg.forEach(v => g.veg.push({ g: vegKind(v.kind), v }));
     g.hp = new Float32Array([w.size, N, 1 / w.size, w.water]);
   };
@@ -340,7 +346,7 @@
   const RVP = m4.id(), RIVP = m4.id(), RV = m4.id(), RP = m4.id();
   const planes = new Float32Array(24), rplanes = new Float32Array(24);
   const BIAS = new Float32Array([.5, 0, 0, 0, 0, .5, 0, 0, 0, 0, .5, 0, .5, .5, .5, 1]);
-  let cam, time = 0, noShadow = false;
+  let cam, time = 0, noShadow = false; const drift = [0, 0];
 
   function use(name, vp, ex, ey, ez) {
     const p = P[name], e = world ? world.env : R.iconEnv;
@@ -348,7 +354,7 @@
     U(p, 'uVP', vp); U(p, 'uCam', ex, ey, ez); U(p, 'uTime', time); U(p, 'uT', time);
     U(p, 'uSunDir', e.sun); U(p, 'uSunCol', e.sunCol); U(p, 'uSkyAmb', e.sky); U(p, 'uGndAmb', e.gnd);
     U(p, 'uFogCol', e.fogCol); U(p, 'uFogSun', e.fogSun); U(p, 'uFog', e.fog);
-    U(p, 'uSway', e.sway);
+    U(p, 'uSway', e.sway); U(p, 'uVeil', e.veil || 0);
     S(p, 'uNoise', 0, T.noise); S(p, 'uSh0', 3, sh[0].t); S(p, 'uSh1', 4, sh[1].t);
     U(p, 'uShM0', sh[0].tm); U(p, 'uShM1', sh[1].tm);
     U(p, 'uShP', sh[0].tx || .1, q.sh1 ? sh[1].tx || .2 : 0, 1 / sh[0].n, noShadow ? 0 : 1);
@@ -356,6 +362,7 @@
       S(p, 'uSplat', 1, world.ts); S(p, 'uHeight', 2, world.th);
       U(p, 'uHp', world.hp); U(p, 'uTerr', e.terr);
       if (p.u.uG) gl.uniform3fv(p.u.uG, e.ground);
+      if (p.u.uLand) U(p, 'uLand', e.land);
       U(p, 'uSkyTop', e.skyTop); U(p, 'uSkyMid', e.skyMid); U(p, 'uSkyP', e.skyP);
       U(p, 'uCloud', e.cloud); U(p, 'uCloudLit', e.cloudLit); U(p, 'uCloudDark', e.cloudDark);
     }
@@ -501,6 +508,7 @@
   R.render = v => {
     if (!world || gl.isContextLost()) return;
     const asp = R.resize(), e = world.env;
+    { const d = Math.max(0, Math.min(.2, v.t - time)) * e.sway[2]; drift[0] += e.sway[0] * d; drift[1] += e.sway[1] * d; }
     cam = v.cam; time = v.t; R.stats.draws = 0; R.stats.tris = 0;
     const cp = Math.cos(cam.pitch), fx = Math.sin(cam.yaw) * cp, fy = Math.sin(cam.pitch), fz = Math.cos(cam.yaw) * cp;
     m4.persp(Pm, cam.fov, asp, .1, 1100);
@@ -521,7 +529,7 @@
 
     R.stats.shadow = R.stats.tris;
     /* mirror pass for lakes */
-    const wy = world.d.water, wet = world.d.hasWater && !e.ice, mirror = wet && fbo.m && cam.y > wy;
+    const wy = world.d.water, wet = world.d.hasWater && !e.ice && !e.lava, mirror = wet && fbo.m && cam.y > wy;
     if (mirror) {
       const f = fbo.m;
       gl.bindFramebuffer(gl.FRAMEBUFFER, f.f); gl.viewport(0, 0, f.w, f.h); gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -562,18 +570,19 @@
     if (world.d.hasWater) {
       const p = use('water', VP, cam.x, cam.y, cam.z);
       S(p, 'uRefl', 5, mirror ? fbo.m.t : T.black);
-      U(p, 'uWat', mirror ? 1 : 0, e.ice ? 1 : 0, e.clarity || .9, asp);
+      U(p, 'uWat', mirror ? 1 : 0, e.lava ? 2 : e.ice ? 1 : 0, e.clarity || .9, asp); U(p, 'uSpring', e.spring);
       U(p, 'uShal', e.shallow); U(p, 'uDeep', e.deep); U(p, 'uRes', W, H);
       gl.disable(gl.CULL_FACE);
-      if (!e.ice) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
+      if (!e.ice && !e.lava) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
       gl.bindVertexArray(waterMesh().vao); gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0); count(6);
       gl.depthMask(true); gl.enable(gl.CULL_FACE);
     }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.disable(gl.CULL_FACE);
+    if (world.flow) { use('flow', VP, cam.x, cam.y, cam.z); gl.bindVertexArray(world.flow.vao); gl.drawArrays(gl.TRIANGLES, 0, world.flow.n); count(world.flow.n); }
     if (e.amb) {
-      const p = use('amb', VP, cam.x, cam.y, cam.z);
+      const p = use('amb', VP, cam.x, cam.y, cam.z); U(p, 'uDrift', drift[0], drift[1]);
       U(p, 'uRight', Vm[0], Vm[4], Vm[8]); U(p, 'uUp', Vm[1], Vm[5], Vm[9]);
-      for (const a of e.amb) {
+      for (const a of e.amb) { if (a.n < 1) continue;
         U(p, 'uAmb', a.p); U(p, 'uAmbA', a.a); U(p, 'uAmbB', a.b);
         const n = Math.round(Math.min(ambN, a.n) * q.amb);
         gl.bindVertexArray(ambVao); gl.drawElementsInstanced(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0, n); count(6, n);

@@ -11,6 +11,8 @@
   const BIRCH = [[.1, 0], [.29, .1], [.37, .25], [.3, .47], [.17, .72], [.05, .92]];
   const OVAL = [[.1, .03], [.23, .18], [.28, .4], [.23, .64], [.12, .85]];
   const NARROW = [[.05, .05], [.1, .3], [.11, .6], [.06, .85]];
+  const LANCE = [[.04, .03], [.085, .18], [.09, .42], [.05, .76]];
+  const PADDLE = [[.03, .0], [.15, .07], [.235, .24], [.25, .5], [.2, .76], [.09, .94]];
 
   /* two canvases side by side in step: S holds light and shade, A holds where there is leaf */
   function painter(S, A, r) {
@@ -29,8 +31,10 @@
         for (const k of [1, -1]) { side(S, k); const g = S.createLinearGradient(base[0], base[1], tip[0], tip[1]), l = v + k * .055; g.addColorStop(0, grey(l - .16)); g.addColorStop(.55, grey(l)); g.addColorStop(1, grey(l + .1)); S.fillStyle = g; S.fill(); }
         S.strokeStyle = grey(v + .2); S.lineWidth = Math.max(1, len * .02); S.beginPath(); S.moveTo(base[0], base[1]); S.lineTo(tip[0], tip[1]); S.stroke();
       },
+      /* cut a piece out of whatever is there */
+      tear(pts) { A.fillStyle = '#000'; A.beginPath(); pts.forEach((q, i) => i ? A.lineTo(q[0], q[1]) : A.moveTo(q[0], q[1])); A.closePath(); A.fill(); },
       /* a twig, needle or strand through points */
-      line(pts, w, v) { both((g, a) => { g.strokeStyle = a ? '#fff' : grey(v); g.lineWidth = a ? w : w + 5; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); if (pts.length === 3) g.quadraticCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1]); else for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); g.stroke(); if (!a) { g.lineWidth = w; g.stroke(); } }); },
+      line(pts, w, v, flat) { both((g, a) => { if (a && flat) return; g.strokeStyle = a ? '#fff' : grey(v); g.lineWidth = a ? w : w + 5; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); if (pts.length === 3) g.quadraticCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1]); else for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); g.stroke(); if (!a) { g.lineWidth = w; g.stroke(); } }); },
       needles(l, w, v) { const q = grey(v); S.strokeStyle = q; S.lineWidth = w + 3; S.lineCap = A.lineCap = 'round'; A.strokeStyle = '#fff'; A.lineWidth = w; for (const g of [S, A]) { g.beginPath(); for (const n of l) { g.moveTo(n[0], n[1]); g.lineTo(n[2], n[3]); } g.stroke(); } S.lineWidth = w; S.stroke(); }
     };
     return o;
@@ -69,6 +73,16 @@
       p.line([[256, 230], [180, 190], [90, 210]], 4, .16); p.line([[256, 230], [330, 180], [420, 220]], 4, .16); p.line([[256, 230], [262, 320], [230, 420]], 4, .16);
       for (const [x0, y0, a, e, f] of l) { const an = Math.atan2(Math.sin(a) * e + .85, Math.cos(a) * e) + p.rr(-.5, .5), L = p.rr(66, 100), dx = Math.cos(an), dy = Math.sin(an), x = x0 - dx * L * .5, y = y0 - dy * L * .5, bend = p.rr(-16, 16), E = u => [x + dx * L * u - dy * bend * u * u, y + dy * L * u + dx * bend * u * u], g = [[], []], m = Math.ceil(L / 4.4); p.line([E(0), E(.5), E(1)], 2.4, .12 + f * .2); for (let j = 1; j <= m; j++) { const u = j / m, q = E(u), n = 15 * Math.min(1, u * 3) * (1.1 - .6 * u) * p.rr(.8, 1.15); for (const z of [1, -1]) { const b = an + z * p.rr(.75, 1.05); g[u > .55 ? 1 : 0].push([q[0], q[1], q[0] + Math.cos(b) * n, q[1] + Math.sin(b) * n]); } } g.forEach((q, w) => { if (q.length) p.needles(q, 2.7, .14 + f * .5 + w * .1 + p.rr(-.05, .05)); }); } },
     moss: p => { for (let k = 0; k < 96; k++) { const x = 256 + p.rr(-1, 1) * p.rr(90, 226), L = p.rr(170, 500) * (1 - Math.abs(x - 256) / 360), f = k / 96, y0 = 4 + p.r() * p.r() * 150 + Math.abs(x - 256) * .3, q = [[x, y0]]; let y = y0, u = x, v = 0; while (y < L) { y += 13; v = v * .8 + p.rr(-2.6, 2.6); u += v; q.push([u, y]); if (p.r() < .2) p.line([[u, y], [u + p.rr(-10, 10), y + 12], [u + p.rr(-22, 22), y + p.rr(18, 40)]], 2, .3 + f * .4); } p.line(q, p.rr(2.2, 4.2), .24 + f * .5 + p.rr(-.08, .08)); } },
+    /* thorn tree: feathers of tiny leaflets along thin stalks */
+    acacia: p => { const R = []; for (let k = 0; k < 92; k++) { const a = k * 2.39996, d = Math.sqrt((k * 37 % 92 + .5) / 92); R.push([256 + Math.cos(a) * d * 196, 258 + Math.sin(a) * d * 184, a, d, k / 92]); }
+      for (let k = 0; k < 7; k++) { const a = k / 7 * TAU + p.rr(-.3, .3); p.line([[256, 420], [256 + Math.cos(a) * 80, 300 + Math.sin(a) * 50], [256 + Math.cos(a) * 190, 256 + Math.sin(a) * 160]], 4, .14); }
+      for (const [x, y, a, d, f] of R) { const b = Math.atan2(Math.sin(a) * d - .25, Math.cos(a) * d) + p.rr(-.6, .6), L = p.rr(58, 88), dx = Math.cos(b), dy = Math.sin(b), v = .2 + f * .46, x0 = x - dx * L * .4, y0 = y - dy * L * .4; p.line([[x0, y0], [x0 + dx * L, y0 + dy * L]], 2, v * .7); for (let j = 1; j < 10; j++) for (const s of [1, -1]) p.leaf(OVAL, x0 + dx * L * j / 9, y0 + dy * L * j / 9, p.rr(12, 17) * (1.15 - j * .045), b - Math.PI / 2 + s * p.rr(.85, 1.15), v + p.rr(-.07, .07), 1.05, 1); } },
+    bamboo: p => { for (let k = 0; k < 9; k++) { const a = (k / 8 - .5) * 2.7; p.line([[256, 300], [256 + Math.sin(a) * 90, 190], [256 + Math.sin(a) * 200, 150 + Math.abs(a) * 120]], 3.4, .2); } cluster(p, { n: 74, R: 196, len: 128, shape: LANCE, round: 1, wide: 1.25, hang: 1.05 }); },
+    /* one whole frond from its stalk at the bottom to its tip at the top */
+    palm: p => { for (const back of [1, 0]) for (let i = 0; i < 34; i++) for (const s of [1, -1]) { const t = (i + .5 + (s > 0 ? .25 : 0)) / 34, y = M.lerp(470, 78, t), L = (back ? 190 : 208) * Math.pow(Math.sin(Math.PI * Math.min(1, .17 + t * .77)), .62) * p.rr(.86, 1.08), a = M.lerp(1.28, .42, t) + p.rr(-.07, .07) + back * .12; p.leaf(LANCE, 256, y, L, Math.PI - s * a - (s > 0 ? 0 : 0), (back ? .16 : .4) + p.rr(-.08, .08) + t * .1, .62, 1); } p.line([[256, 510], [256, 250], [256, 74]], 7, .62); },
+    /* one leaf as large as a door, torn by the wind */
+    banana: p => { p.leaf(PADDLE, 256, 508, 500, Math.PI, .42, 1.6, 1); for (let i = 0; i < 30; i++) for (const s of [1, -1]) { const y = M.lerp(470, 40, i / 30); p.line([[256, y], [256 + s * 90, y - 26], [256 + s * 210, y - 34]], 2.4, .3 + (i % 3) * .07, 1); } p.line([[256, 510], [256, 250], [256, 14]], 9, .74); for (let i = 0; i < 9; i++) { const s = p.r() < .5 ? 1 : -1, y = p.rr(90, 430), d = p.rr(60, 130), w = p.rr(5, 15); p.tear([[256 + s * 245, y - 42 - w], [256 + s * (245 - d), y - 34 + d * .1], [256 + s * 245, y - 42 + w]]); }
+      for (const s of [1, -1]) for (const y of [0]) p.tear([[256 + s * 250, y], [256 + s * 250, 512], [256 + s * 249, 512], [256 + s * 249, y]]); },
     sage: p => { for (let k = 0; k < 13; k++) { const a = (k / 12 - .5) * 2.3; p.line([[256, 500], [256 + Math.sin(a) * 90, 470 - Math.cos(a) * 140], [256 + Math.sin(a) * 195, 440 - Math.cos(a) * 370]], 4, .22); } cluster(p, { n: 230, R: 216, len: 50, shape: NARROW, round: 1, wide: 1.5, hang: -.9 }); }
   };
 

@@ -14,7 +14,7 @@ precision highp sampler2DShadow;
   const ENV = `
 uniform vec3 uCam, uSunDir, uSunCol, uSkyAmb, uGndAmb, uFogCol, uFogSun;
 uniform vec4 uFog;    /* density, base height, height falloff, strength */
-uniform float uTime;
+uniform float uTime, uVeil;      /* uVeil: how much of the sky and the mountains a storm hides */
 uniform sampler2D uNoise;
 uniform sampler2DShadow uSh0, uSh1;
 uniform mat4 uShM0, uShM1;
@@ -81,6 +81,7 @@ float hAt(vec2 p){
   const GROUND = `
 uniform vec3 uG[7];   /* grass light, grass dark, dirt, rock, rock shade, shore, snow */
 uniform vec4 uTerr;   /* snow, strata, water level, rock slope */
+uniform vec4 uLand;   /* lava glow, where the glacier begins (z), paving, cracked mud */
 vec3 grassCol(vec2 p){
   float a = texture(uNoise, p * .011).r, b = texture(uNoise, p * .047 + .3).g;
   return mix(uG[0], uG[1], smoothstep(.32, .68, a * .6 + b * .4));
@@ -108,16 +109,43 @@ void main(){
   float fine = mix(n3.b, .5, smoothstep(18., 60., dist));
   vec3 c = grassCol(p) * (.74 + .3 * n2.r + .3 * fine);
   vec3 dirt = uG[2] * (.7 + .35 * n2.g + .35 * fine);
-  float path = smoothstep(.25, .75, sp.r + (n2.r - .5) * .5 + (fine - .5) * .25);
+  float path = smoothstep(.25, .75, sp.r + (n2.r - .5) * .5 + (fine - .5) * .25), cut = 0.;
+  if (uLand.z > 0.) {          /* old paving: slabs of stone, moss in the joints, a few of them gone */
+    vec2 g = (p + (n1.rg - .5) * .5) / vec2(1.25, .9); g.x += .5 * mod(floor(g.y), 2.) + .17 * floor(g.y);
+    vec2 q = .5 - abs(fract(g) - .5), id = floor(g); float e = min(q.x * 1.25, q.y * .9);
+    float tone = fract(sin(dot(id, vec2(12.99, 78.23))) * 43758.5);
+    cut = smoothstep(.07, .015, e) * smoothstep(45., 12., dist);
+    vec3 slab = mix(uG[3], uG[4], .25 + tone * .3) * (.66 + .4 * fine + .22 * n2.g) * (.9 + .2 * fract(tone * 7.3));
+    slab = mix(slab, uG[1] * .8, smoothstep(.5, .78, n2.r * .7 + n1.g * .5));
+    dirt = mix(slab, uG[2] * .55, cut * .85);
+    path *= uLand.z * step(.07, tone);
+  }
+  if (uLand.w > 0.) {          /* mud that dried out and split open */
+    float k = smoothstep(2.1, .5, vP.y - uTerr.z) * uLand.w * smoothstep(40., 14., dist), cr = min(abs(n3.g - .5), abs(texture(uNoise, p * .57 + .2).b - .5));
+    dirt *= 1. - k * .62 * smoothstep(.05, .012, cr); path = max(path, smoothstep(1.9, .7, vP.y - uTerr.z + n2.r * .6) * uLand.w);
+  }
+  if (uLand.x > 0.) {          /* lava that cooled: ropes and plates of dark crust, ash in the hollows */
+    float k = texture(uNoise, p * .063).g, cr = min(abs(texture(uNoise, p * .16 + n1.rg * .1).g - .5), abs(n3.a - .5) * 2.2), nearby = smoothstep(55., 12., dist);
+    dirt *= (.55 + .9 * smoothstep(.3, .7, k)) * (1. - .55 * smoothstep(.055, .012, cr) * nearby);
+    dirt = mix(dirt, uG[2] * vec3(1.5, 1.45, 1.5), smoothstep(.56, .74, n1.a) * .7);
+  }
   c = mix(c, dirt, path);
   float st = .5 + .5 * sin(vP.y * 1.35 + n1.r * 5. + n2.g * 1.2);
   vec3 rock = mix(uG[4], uG[3], mix(n2.r * .7 + n1.g * .3, st, uTerr.y)) * (.72 + .5 * fine);
   float slope = smoothstep(uTerr.w + .1, uTerr.w - .08, N.y + (n2.g - .5) * .18);
   slope = max(slope, sp.g);
+  float icy = 0.;
+  if (uLand.y > 0.) {          /* the face of a glacier: blue where it is deep, white where it weathers, in layers and streaks */
+    icy = smoothstep(uLand.y - 7., uLand.y + 7., vP.z + (n1.r - .5) * 18.) * smoothstep(.95, .72, N.y);
+    vec4 k = texture(uNoise, vec2((p.x + p.y * .4) * .09, vP.y * .018)), k2 = texture(uNoise, vec2((p.x - p.y * .3) * .33, vP.y * .05));
+    float lay = .5 + .5 * sin(vP.y * .9 + k.r * 7.), deep = smoothstep(.3, .62, k.g * .55 + k2.r * .45);
+    rock = mix(rock, mix(vec3(.46, .68, .82), vec3(.03, .2, .42), deep) * (.66 + .28 * lay + .4 * (k2.g - .5)), icy);
+  }
   c = mix(c, rock, slope);
   float wet = smoothstep(.55, .0, vP.y - uTerr.z - n2.r * .35);
   c = mix(c, uG[5] * (.75 + .4 * fine), wet * (1. - slope * .6));
   float sn = uTerr.x * smoothstep(.62, .82, N.y + (n2.r - .5) * .22) * (1. - path * .55);
+  if (uTerr.x < .95) sn = smoothstep(.62, .82, N.y) * smoothstep(1.02 - uTerr.x * 1.1, 1.3 - uTerr.x * 1.1, n1.r * .62 + n2.g * .34 + fine * .12 + smoothstep(8., 26., vP.y) * .5 + icy) * (1. - path * .8) * (1. - wet);
   c = mix(c, uG[6] * (.9 + .16 * n2.g), sn);
   vec3 b = vec3(n3.g - .5, 0., n3.a - .5) * mix(.55, .0, smoothstep(10., 45., dist));
   b += vec3(n2.g - .5, 0., n2.a - .5) * .35;
@@ -126,8 +154,13 @@ void main(){
   float baked = mix(1., sp.b, smoothstep(26., 70., dist) * .85 + .15);
   float under = smoothstep(uTerr.z + .02, uTerr.z - 1.6, vP.y);
   c *= 1. - under * .6;
-  vec3 col = light(c, N, V, sh * baked, mix(.72, 1., sp.b) * (.82 + .2 * n2.r), 0., sn * .18 + wet * .25, .1 + sn * .25);
-  if (uTerr.x > .5) {   /* snow sparkle */
+  vec3 col = light(c, N, V, sh * baked, mix(.72, 1., sp.b) * (.82 + .2 * n2.r), 0., sn * .18 + wet * .25 + icy * .6, .1 + sn * .25 + icy * .5);
+  if (icy > 0.) col += vec3(.02, .09, .14) * icy * slope;
+  if (uLand.x > 0.) {          /* next to lava the ground glows, and light creeps along the cracks */
+    float up = vP.y - uTerr.z, near = smoothstep(1.15, .02, up + (n2.r - .5) * .8), cr = smoothstep(.03, .004, abs(texture(uNoise, p * .1 + n2.rg * .05).g - .5)) * smoothstep(2.4, .9, up + (n1.g - .5) * 1.4);
+    col += vec3(3.1, .6, .06) * uLand.x * (near * near * 1.1 + cr * (.5 + .4 * sin(uTime * .9 + p.x * .3 + p.y * .2)) * .8) + vec3(.34, .07, .012) * uLand.x * smoothstep(2.6, .2, up) * (.3 + .7 * max(N.y, 0.));
+  }
+  if (uTerr.x > .3) {   /* snow sparkle */
     float g = texture(uNoise, p * 3.1 + V.xz * .4).b;
     col += uSunCol * sn * sh * smoothstep(.93, 1., g) * smoothstep(16., 3., dist) * .9;
   }
@@ -190,11 +223,13 @@ void main(){
   vec3 N = normalize(vN), V = normalize(uCam - vP);
   float leaf = smoothstep(.0, .25, vC.a);
   vec3 alb = vC.rgb * vC.rgb;
+  if (vL.w < -.2) { o = vec4(fog(alb * (3.2 + .9 * sin(uTime * 1.7 + vP.x * 2. + vP.y * 3.)), vP), 1.); return; }
   vec4 n = texture(uNoise, (vP.xz + vP.yy * vec2(.7, .3)) * uMat.x);
   alb *= .72 + .56 * n.r;
   if (vL.w > .25) { leaf = 0.; alb = bark(alb, vL); }
   alb *= mix(vec3(1.), vec3(1. + vTint * .5, 1. + vTint * .12, 1. - vTint * .3), uMat.z);
   float sn = uTerr.x * smoothstep(.15, .62, N.y + (n.g - .5) * .5);
+  if (uTerr.x < .95) sn *= (1. - .88 * leaf) * smoothstep(.45, .8, n.g * .6 + N.y * .5);
   alb = mix(alb, uSnowC, sn);
   float sh = shadowAt(vP, N);
   vec3 c = light(alb, N, V, sh, .62 + .38 * clamp(N.y * .5 + .6, 0., 1.), leaf * uMat.w * (1. - sn), uMat.y + sn * .1, .35);
@@ -208,7 +243,7 @@ layout(location=3) in uvec4 aAx;
 uniform vec4 uEye;       /* who looks: a place (w 1) or, for the sun, a direction (w 0) */
 vec3 cX, cY; vec2 cK;    /* the card's two directions, and which corner this is */
 vec3 card(vec3 c, float far){
-  cK = fract(aUV * vec2(4., 2.)) * 2. - 1.; cK.y = -cK.y;
+  cK = fract(aUV * vec2(4., 3.)) * 2. - 1.; cK.y = -cK.y;
   vec3 a = vec3(aAx.xyz) / 127.5 - 1., D = normalize(uEye.xyz - c * uEye.w), h = fract(aPos * vec3(7.13, 5.71, 6.37)) - .5;
   bool lng = (aAx.x & 1u) == 1u;
   a = vec3(a.x * iB.x + a.z * iB.y, a.y, -a.x * iB.y + a.z * iB.x);
@@ -463,7 +498,7 @@ void main(){
   gl_Position = vec4(p, 1., 1.);
 }`, HEAD + ENV + SKYF + `
 in vec3 vD; out vec4 o;
-void main(){ o = vec4(skyFull(normalize(vD)), 1.); }`];
+void main(){ vec3 d = normalize(vD), c = skyFull(d); if (uVeil > 0.) c = mix(c, horizon(d) * 1.04, uVeil * mix(.98, .62, smoothstep(.02, .75, d.y))); o = vec4(c, 1.); }`];
 
   /* far mountains: colour in rgb, haze in alpha */
   S.back = [HEAD + `
@@ -471,17 +506,19 @@ layout(location=0) in vec3 aPos;
 layout(location=1) in vec4 aNor;
 layout(location=2) in vec4 aCol;
 uniform mat4 uVP; uniform vec3 uCam;
-out vec3 vP; out vec3 vN; out vec4 vC;
-void main(){ vP = aPos + vec3(uCam.x * .6, 0., uCam.z * .6); vN = aNor.xyz; vC = aCol; gl_Position = uVP * vec4(vP, 1.); }`,
+out vec3 vP; out vec3 vN; out vec4 vC; out float vG;
+void main(){ vP = aPos + vec3(uCam.x * .6, 0., uCam.z * .6); vN = aNor.xyz; vG = aNor.w; vC = aCol; gl_Position = uVP * vec4(vP, 1.); }`,
   HEAD + ENV + `
-in vec3 vP; in vec3 vN; in vec4 vC; out vec4 o;
+in vec3 vP; in vec3 vN; in vec4 vC; in float vG; out vec4 o;
 void main(){
   vec3 N = normalize(vN), v = normalize(vP - uCam);
   vec3 alb = vC.rgb * vC.rgb;
   float n = texture(uNoise, vec2(vP.x + vP.z, vP.y * 1.7) * .006).r;
   vec3 c = alb * (uSunCol * max(dot(N, uSunDir), 0.) + mix(uGndAmb, uSkyAmb, N.y * .5 + .5)) * (.7 + .6 * n);
   float low = exp(-max(vP.y, 0.) * .022);
-  o = vec4(mix(c, horizon(v), clamp(vC.a + low * .5, 0., 1.)), 1.);
+  c = mix(c, horizon(v), clamp(vC.a + low * .5, 0., 1.));
+  if (vG < -.02) { float f = texture(uNoise, vec2(vP.x * .01, vP.y * .012 - uTime * .004)).r; c = mix(c, vC.rgb * vC.rgb * (2.2 + 2.6 * f), smoothstep(.0, .4, -vG) * smoothstep(.25, .55, f + .25)); }
+  c = mix(c, horizon(v) * 1.04, uVeil * .97); o = vec4(c, 1.);
 }`];
 
   /* ---------------- water and ice ---------------- */
@@ -491,7 +528,8 @@ uniform mat4 uVP; uniform vec4 uHp;
 out vec3 vP;
 void main(){ vP = vec3(aPos.x * uHp.x * .5, uHp.w, aPos.z * uHp.x * .5); gl_Position = uVP * vec4(vP, 1.); }`,
   HEAD + ENV + HGT + SKYF + `
-uniform sampler2D uRefl; uniform vec4 uWat;   /* reflection on, ice, clarity, screen aspect */
+uniform sampler2D uRefl; uniform vec4 uWat;   /* reflection on, 1 ice 2 lava, clarity, screen aspect */
+uniform vec4 uSpring;  /* a hot spring: x, z, how wide, on */
 uniform vec3 uShal, uDeep; uniform vec2 uRes; uniform vec4 uSway;
 in vec3 vP; out vec4 o;
 void main(){
@@ -501,6 +539,15 @@ void main(){
   if (dep < -.03) discard;
   vec2 p = vP.xz;
   float far = smoothstep(90., 10., dist);
+  if (uWat.y > 1.5) {                   /* lava: dark plates of crust that drift, and the glow between them */
+    vec2 f = uSway.xy * uTime * .012;
+    vec4 a = texture(uNoise, p * .022 - f * .5), b = texture(uNoise, p * .075 + a.rg * .13 - f), e = texture(uNoise, p * .31 + b.ba * .08 - f * 2.);
+    float seam = min(abs(b.g - .5) * 1.5, abs(e.r - .5) * 1.1 + .05), heat = smoothstep(.17, .0, seam) + smoothstep(.56, .74, a.r) * .85 + smoothstep(.5, .0, dep) * .55;
+    heat = clamp(heat * (.85 + .3 * sin(uTime * .7 + a.g * 20.)), 0., 1.5);
+    vec3 crust = vec3(.022, .016, .015) * (.6 + e.b * 1.2) * (uSkyAmb + uSunCol * .3) * 3.;
+    vec3 c = mix(crust, mix(vec3(1.5, .13, .012), vec3(4.6, 1.75, .28), smoothstep(.45, 1.25, heat)), smoothstep(.05, .55, heat));
+    o = vec4(fog(c, vP), 1.); return;
+  }
   if (uWat.y > .5) {                    /* frozen lake */
     vec4 a = texture(uNoise, p * .035), b = texture(uNoise, p * .21), e = texture(uNoise, p * .9);
     float cr = smoothstep(.02, .0, abs(texture(uNoise, p * .055 + b.rg * .02).g - .5)) + smoothstep(.014, .0, abs(texture(uNoise, p * .16 + .4).r - .52)) * .6;
@@ -526,7 +573,13 @@ void main(){
   else re = skyBase(rd);
   float k = 1. - exp(-max(dep, 0.) * uWat.z);
   float sh = shadowAt(vP, vec3(0., 1., 0.));
-  vec3 body = mix(uShal, uDeep, k) * (uSunCol * max(uSunDir.y, .1) * (.3 + .7 * sh) + uSkyAmb);
+  vec3 tint = mix(uShal, uDeep, k);
+  if (uSpring.w > 0.) {                 /* rings of colour in hot water: rust, gold and green towards the blue middle */
+    float r = length(p - uSpring.xy) / uSpring.z + (texture(uNoise, p * .05).r - .5) * .16, on = smoothstep(1.25, 1.1, r);
+    vec3 h = mix(vec3(.01, .2, .42), vec3(.02, .46, .5), smoothstep(.1, .5, r)); h = mix(h, vec3(.22, .5, .2), smoothstep(.48, .68, r)); h = mix(h, vec3(.72, .5, .08), smoothstep(.66, .8, r)); h = mix(h, vec3(.6, .2, .05), smoothstep(.8, .98, r));
+    tint = mix(tint, h, on);
+  }
+  vec3 body = tint * (uSunCol * max(uSunDir.y, .1) * (.3 + .7 * sh) + uSkyAmb);
   vec3 c = mix(body, re, fr);
   vec3 H = normalize(uSunDir + V);
   c += uSunCol * pow(max(dot(N, H), 0.), 380.) * 2.2 * sh;
@@ -542,34 +595,68 @@ layout(location=0) in vec3 aPos;
 layout(location=4) in vec4 iA;
 uniform mat4 uVP; uniform vec3 uCam, uRight, uUp; uniform float uTime;
 uniform vec4 uAmb;     /* box size, fall speed, size, type */
-uniform vec4 uSway;
+uniform vec4 uSway; uniform vec2 uDrift;   /* how far the wind has carried things so far */
 out vec2 vU; out float vK; out float vS;
 void main(){
   float B = uAmb.x, s = iA.w;
   vec3 p = iA.xyz * B;
   p.y -= uTime * uAmb.y * (.6 + .8 * s);
-  p.xz += uSway.xy * uTime * uSway.z * (uAmb.w > 1.5 && uAmb.w < 2.5 ? .05 : .9) * (.6 + .8 * s);
+  p.xz += uDrift * (uAmb.w > 4.5 ? 3.2 : uAmb.w > 1.5 && uAmb.w < 2.5 ? .05 : .9) * (.6 + .8 * s);
   p += vec3(sin(uTime * .7 + s * 40.), sin(uTime * .5 + s * 70.) * .5, cos(uTime * .6 + s * 55.)) * (uAmb.w > 1.5 && uAmb.w < 2.5 ? 1.3 : .5);
   p = mod(p - uCam + B * .5, B) - B * .5;
   float d = length(p);
   float a = uTime * (1. + s * 2.5) + s * 50., c = cos(a), n = sin(a);
   vec2 q = aPos.xy * uAmb.z * (.5 + s);
   if (uAmb.w < .5) { q.x *= .35 + .65 * abs(sin(a * 1.3)); q = vec2(q.x * c - q.y * n, q.x * n + q.y * c); }
+  vec3 uu = uUp, rr = uRight; if (uAmb.w > 4.5) { q *= vec2(.34, 3.4 + 3. * s); uu = normalize(vec3(uSway.x, -.14 + .2 * s, uSway.y)); rr = uUp; }      /* snow on a gale: streaks that lie along the wind */
+  else if (uAmb.w > 3.5) { q *= vec2(.05, 1.); uu = normalize(vec3(uSway.x * .08, 1., uSway.y * .08)); }      /* rain falls in streaks */
   vU = aPos.xy; vS = s;
   vK = smoothstep(B * .5, B * .3, d) * smoothstep(.9, 2.4, d);
   if (uAmb.w > 1.5 && uAmb.w < 2.5) vK *= pow(.5 + .5 * sin(uTime * (1.2 + s) + s * 90.), 3.);
-  gl_Position = uVP * vec4(uCam + p + uRight * q.x + uUp * q.y, 1.);
+  gl_Position = uVP * vec4(uCam + p + rr * q.x + uu * q.y, 1.);
 }`, HEAD + `
 uniform vec4 uAmb; uniform vec3 uAmbA, uAmbB;
 in vec2 vU; in float vK; in float vS; out vec4 o;
 void main(){
   float r = length(vU);
-  float a = uAmb.w < .5 ? smoothstep(1., .85, abs(vU.y) + pow(abs(vU.x), 1.4) * 1.3) : pow(max(1. - r, 0.), uAmb.w > 1.5 && uAmb.w < 2.5 ? 2.2 : 1.3);
+  float a = uAmb.w > 3.5 ? (1. - abs(vU.x)) * (1. - abs(vU.y)) * .5 : uAmb.w < .5 ? smoothstep(1., .85, abs(vU.y) + pow(abs(vU.x), 1.4) * 1.3) : pow(max(1. - r, 0.), uAmb.w > 1.5 && uAmb.w < 2.5 ? 2.2 : 1.3);
   a *= vK;
   if (a < .01) discard;
   vec3 c = mix(uAmbA, uAmbB, fract(vS * 7.));
   float add = uAmb.w > 1.5 && uAmb.w < 2.5 ? 1. : 0.;
   o = vec4(c * a, a * (1. - add));
+}`];
+
+  /* ---------------- falling water, falling lava, smoke and beams of light ----------------
+     aF: across 0..1, along 0..1, what it is (0 water, 1 lava, 2 smoke, 3 mist, 4 light), and how fast */
+  S.flow = [HEAD + `
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec4 aF;
+uniform mat4 uVP; uniform vec3 uCam; out vec3 vP; out vec4 vF;
+void main(){ vP = aPos; if (aF.z > 1.5 && aF.z < 2.5) vP.xz += uCam.xz * .6; vF = aF; gl_Position = uVP * vec4(vP, 1.); }`,
+  HEAD + ENV + `
+in vec3 vP; in vec4 vF; out vec4 o;
+void main(){
+  float u = vF.x, v = vF.y, t = uTime * vF.w, id = floor(u + .0001), edge = smoothstep(0., .18, fract(u)) * smoothstep(1., .82, fract(u));
+  vec3 day = uSunCol * .35 + uSkyAmb;
+  float dist = length(uCam - vP);
+  if (vF.z < .5) {
+    float a = texture(uNoise, vec2(u * .55, v * .11 - t * .1)).r, b = texture(uNoise, vec2(u * 1.7 + .3, v * .3 - t * .27)).g, c = texture(uNoise, vec2(u * 3.9, v * .16 - t * .2)).a;
+    float s = smoothstep(.3, .72, a * .45 + b * .35 + c * .3), k = edge * mix(.55, .97, s);
+    o = vec4(fog(mix(vec3(.3, .48, .5), vec3(1.25), s) * day, vP) * k, k);
+  } else if (vF.z < 1.5) {
+    float a = texture(uNoise, vec2(u * .5, v * .08 - t * .03)).r, b = texture(uNoise, vec2(u * 1.9, v * .2 - t * .06)).g, s = smoothstep(.35, .65, a * .6 + b * .4);
+    float cut = smoothstep(.0, .12, min(fract(u), 1. - fract(u)) - .16 * texture(uNoise, vec2(v * .07, u * .2)).g);
+    o = vec4(fog(mix(vec3(1., .09, .01), vec3(4.4, 1.5, .2), s), vP), 1.) * cut;
+  } else if (vF.z < 3.5) {
+    bool smoke = vF.z < 2.5;
+    float a = texture(uNoise, vec2(u * .35 + v * .05, v * (smoke ? .5 : .22) - t * .02)).r, b = texture(uNoise, vec2(u * .9, v * (smoke ? 1.3 : .55) - t * .035)).g, s = smoothstep(.34, .72, a * .62 + b * .42), k = s * edge * smoothstep(0., .1, v) * smoothstep(1., smoke ? .45 : .6, v) * (smoke ? .92 : .5);
+    vec3 c = smoke ? mix(vec3(.045, .035, .045) + uFogSun * .1 * (.4 + a), vec3(2.2, .42, .06), smoothstep(.3, .0, v) * .9 * b) : day * 1.05;
+    o = vec4((smoke ? mix(c, horizon(normalize(vP - uCam)), .18) : fog(c, vP)) * k, k);
+  } else {
+    float a = texture(uNoise, vec2(u * .4 + uTime * .006, v * .03)).r, c = fract(u), k = smoothstep(.3, .8, a) * smoothstep(0., .5, c) * smoothstep(1., .5, c) * smoothstep(0., .3, v) * smoothstep(1., .5, v) * smoothstep(3., 16., dist);
+    o = vec4(uSunCol * k * .13, 0.);
+  }
 }`];
 
   /* ---------------- sparks, dust, trails (built on the CPU) ---------------- */
