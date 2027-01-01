@@ -52,8 +52,10 @@ A username opens its profile, on any device. Anyone who types the same username 
 | Walk | W A S D | Left thumb |
 | Run | Shift | Push the stick all the way up |
 | Look | Mouse | Right thumb |
-| Shoot, with any weapon | Hold the left button, aim, let go | Hold the crosshair button, slide to aim, let go |
-| Call off the shot | Right button | Slide to the small button in the bottom right corner, let go |
+| Shoot a bow | Hold the left button to draw, let go | Hold the crosshair button, slide to aim, let go |
+| Put the arrow back | Right button | Slide to the small button in the bottom right corner, let go |
+| Zoom in with a gun or crossbow | Hold the right button | Hold the crosshair button |
+| Shoot a gun or crossbow | Click the left button | Let go of the crosshair button |
 | Crouch | C | Crouch button. You stay down until you tap it again |
 | Swap weapon | Q | Swap button |
 | Reload | R | Automatic |

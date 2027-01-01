@@ -142,16 +142,16 @@
 
   /* ================= controls ================= */
   const I = HM.input = { keys: {}, touch: false, fire: false, tap: false, crouch: false, dx: 0, dy: 0, mx: 0, mz: 0, run: false, swap: false, reload: false, cancel: false, over: false, ping: false, mark: null, locked: false, free: false, edge: [0, 0] };
-  I.reset = () => { I.keys = {}; I.fire = I.tap = I.crouch = I.run = I.swap = I.reload = I.cancel = I.over = I.ping = false; I.mark = null; I.dx = I.dy = I.mx = I.mz = 0; I.edge = [0, 0]; };
+  I.reset = () => { I.keys = {}; I.fire = I.tap = I.aim = I.crouch = I.run = I.swap = I.reload = I.cancel = I.over = I.ping = false; I.mark = null; I.dx = I.dy = I.mx = I.mz = 0; I.edge = [0, 0]; };
   /* let go without shooting */
-  I.drop = () => { if (I.fire) I.cancel = true; I.fire = I.tap = I.over = false; };
+  I.drop = () => { if (I.fire) I.cancel = true; I.fire = I.tap = I.aim = I.over = false; };
   const live = () => HM.app.mode === 'hunt' && !HM.app.paused;
   I.init = canvas => {
     addEventListener('keydown', e => { if (!live()) return; const k = e.code; if (/^(Key[WASDCRQFEZM]|Space|Arrow|Shift|Digit[12]|Tab|Escape|KeyP)/.test(k)) { if (k !== 'Escape') e.preventDefault(); } if (e.repeat) return; I.keys[k] = true; if (k === 'KeyC' || k === 'KeyZ') I.crouch = !I.crouch; if (k === 'KeyR') I.reload = true; if (k === 'KeyQ' || k === 'Tab') I.swap = true; if (k === 'Digit1' || k === 'Digit2') { const g = HM.app.hunt.me; if (g.slot !== +k.slice(5) - 1) I.swap = true; } if (k === 'KeyF') I.ping = true; if (k === 'KeyM') H.toggleMap(); if (k === 'KeyP' || k === 'Escape') HM.app.pause(); });
     addEventListener('keyup', e => { I.keys[e.code] = false; }); addEventListener('blur', () => { I.keys = {}; I.drop(); });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
-    canvas.addEventListener('mousedown', e => { if (!live() || I.touch) return; e.preventDefault(); if (!I.locked && !I.free) { I.lock(); return; } if (e.button === 0) I.fire = I.tap = true; if (e.button === 2) I.cancel = true; });
-    addEventListener('mouseup', e => { if (e.button === 0) I.fire = false; });
+    canvas.addEventListener('mousedown', e => { if (!live() || I.touch) return; e.preventDefault(); if (!I.locked && !I.free) { I.lock(); return; } if (e.button === 0) I.fire = I.tap = true; if (e.button === 2) { I.aim = true; if (HM.app.hunt.me.draw > 0) I.cancel = true; } });
+    addEventListener('mouseup', e => { if (e.button === 0) I.fire = false; if (e.button === 2) I.aim = false; });
     addEventListener('mousemove', e => { if (HM.app.mode !== 'hunt') { HM.view.pointer = [e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1]; return; } if (!live() || I.touch || !(I.locked || I.free)) return; const k = .0021 * sens(); I.dx += M.clamp(e.movementX, -220, 220) * k; I.dy += M.clamp(e.movementY, -220, 220) * k; if (I.free) { const X = e.clientX / innerWidth, Y = e.clientY / innerHeight; I.edge = [X < .08 ? -1 : X > .92 ? 1 : 0, Y < .06 ? -1 : Y > .94 ? 1 : 0]; } });
     addEventListener('wheel', e => { if (live() && Math.abs(e.deltaY) > 8 && HM.app.hunt.me.swapT <= 0) I.swap = true; }, { passive: true });
     document.addEventListener('pointerlockchange', () => { const was = I.locked; I.locked = document.pointerLockElement === canvas; if (I.locked) I.free = false; if (was && !I.locked && live()) HM.app.pause(); });
@@ -200,7 +200,7 @@
   /* one frame of input for the hunt */
   I.read = dt => {
     const k = I.keys, inv = HM.save.p.set.invert ? -1 : 1, kx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), kz = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), shift = !!(k.ShiftLeft || k.ShiftRight);
-    const o = { mx: I.touch ? I.mx : kx, mz: I.touch ? I.mz : kz, dx: I.dx + I.edge[0] * dt * 1.7, dy: (I.dy + I.edge[1] * dt * .9) * inv, fire: I.fire || I.tap, crouch: I.crouch, run: shift || (I.run && !I.crouch), swap: I.swap, reload: I.reload, cancel: I.cancel, ping: I.ping, mark: I.mark };
+    const o = { mx: I.touch ? I.mx : kx, mz: I.touch ? I.mz : kz, dx: I.dx + I.edge[0] * dt * 1.7, dy: (I.dy + I.edge[1] * dt * .9) * inv, fire: I.fire || I.tap, two: !I.touch, aim: I.aim, crouch: I.crouch, run: shift || (I.run && !I.crouch), swap: I.swap, reload: I.reload, cancel: I.cancel, ping: I.ping, mark: I.mark };
     if (shift && o.mz > .3 && I.crouch) I.crouch = o.crouch = false;      /* on a phone only the crouch button changes this */
     I.dx = I.dy = 0; I.tap = I.swap = I.reload = I.cancel = I.ping = false; I.mark = null; return o;
   };

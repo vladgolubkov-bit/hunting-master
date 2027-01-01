@@ -297,42 +297,74 @@
   /* ---------------- guns ----------------
      Every number follows from the load: how much powder, how heavy and fast the bullet, how wide the barrel */
   Y.blast = W => {
-    const L = W.load, gram = L[1], fast = L[2], bore = L[3], big = Math.cbrt(gram / 2.9), shot = W.kind === 'shotgun', tau = .0003 * Math.pow(big, 1.15) * (shot ? 1.6 : fast < 360 ? .8 : 1) * Math.pow(bore / 7.8, .4), n = Math.round(SR * (.3 + .4 * big)), out = new Float32Array(n);
-    /* the pressure wave: an instant rise, a fall through zero, and a weaker one as the hot gas flashes, then both again off the ground */
-    const wave = (at, v, k, lpf) => { const s = Math.round(at * SR), T = tau * k * SR, b = lpf ? 1 - Math.exp(-TAU * lpf / SR) : 1; let y = 0; for (let i = 0; i < T * 9 && s + i < n; i++) { const u = i / T, p = v * (1 - u) * Math.exp(-u * .95); y += (p - y) * b; out[s + i] += y; } };
-    wave(0, 3.6, 1); wave(.0011 + .0009 * big, -1.2, 1.7); wave(.0024 + .0014 * big, 1.6, 2, 7000); wave(.0066, 1.7, 1.3, 3800); wave(.0094, .8, 2, 2200);
-    /* gas roaring out of the barrel: bright at first, then only the deep part is left */
-    const jet = (v, d, f, q, at) => { const g = Math.tan(Math.PI * Math.min(f, SR * .42) / SR), k = 1 / q, a = 1 / (1 + g * (g + k)), dc = Math.exp(-1 / (d * SR)), s = Math.round((at || 0) * SR); let s1 = 0, s2 = 0, e = v, up = 0; for (let i = 0; i < n - s; i++) { up += (1 - up) * .06; const w = R() * 2 - 1, x = w - s2, v1 = a * (s1 + g * x), v2 = s2 + g * v1; s1 = 2 * v1 - s1; s2 = 2 * v2 - s2; out[s + i] += v2 * e * up; e *= dc; if (e < 1e-4) break; } };
-    const deep = Math.pow(7.8 / bore, .45) / Math.pow(big, .55) * (shot ? .82 : 1), body = fast < 360 && !shot ? .55 : 1;
-    jet(2.8 * Math.max(.7, body), .0045 * big, 11000, .7); jet(2.5, .012 * big, 3300 * deep, .75); jet(2.3 * body, .027 * big, 1350 * deep, .8, .001); jet(2.5 * body, .05 * big, 560 * deep, .9, .002); jet(2.4 * body, .07 * big, 250 * deep, 1, .003);
+    const L = W.load, gram = L[1], fast = L[2], bore = L[3], big = Math.cbrt(gram / 2.9), shot = W.kind === 'shotgun', tau = .0003 * Math.pow(big, 1.15) * (shot ? 1.6 : fast < 360 ? .8 : 1) * Math.pow(bore / 7.8, .4), n = Math.round(SR * (.34 + .72 * big)), hi = new Float32Array(n), lo = new Float32Array(n), out = new Float32Array(n);
+    const deep = Math.pow(7.8 / bore, .45) / Math.pow(big, .55) * (shot ? .82 : 1), body = fast < 360 && !shot ? .45 : Math.min(1.2, .55 + .47 * big), room = .8 + .3 * big;
+    /* the crack. The pressure wave: an instant rise, a fall through zero, and a weaker one as the hot gas flashes, then both again off the ground */
+    const wave = (at, v, k, lpf) => { const s = Math.round(at * SR), T = tau * k * SR, b = lpf ? 1 - Math.exp(-TAU * lpf / SR) : 1; let y = 0; for (let i = 0; i < T * 9 && s + i < n; i++) { const u = i / T, p = v * (1 - u) * Math.exp(-u * .95); y += (p - y) * b; hi[s + i] += y; } };
+    wave(0, 3.9, 1); wave(.0011 + .0009 * big, -1.3, 1.7); wave(.0024 + .0014 * big, 1.8, 2, 7000); wave(.0066, 1.8, 1.4, 3800); wave(.0094, .9, 2.1, 2200);
+    /* gas roaring out of the barrel: bright at first, then the deep part rolls on by itself */
+    const jet = (o, v, d, f, q, at, rise) => { const g = Math.tan(Math.PI * Math.min(f, SR * .42) / SR), k = 1 / q, a = 1 / (1 + g * (g + k)), dc = Math.exp(-1 / (d * SR)), s = Math.round((at || 0) * SR), ri = 1 - Math.exp(-1 / ((rise || .00035) * SR)); let s1 = 0, s2 = 0, e = v * Math.sqrt(1 / g), up = 0; for (let i = 0; i < n - s; i++) { up += (1 - up) * ri; const w = R() * 2 - 1, x = w - s2, v1 = a * (s1 + g * x), v2 = s2 + g * v1; s1 = 2 * v1 - s1; s2 = 2 * v2 - s2; o[s + i] += v2 * e * up; e *= dc; if (e < 1e-5) break; } };
+    jet(hi, 2.6, .0055 * big + .0012, 12500, .7); jet(hi, 1.5 * Math.max(.7, body), .014 * big, 4200 * Math.sqrt(deep), .75);
+    /* it swells a few thousandths after the crack, so that you hear both: a crack, and the boom behind it */
+    jet(lo, 1.25 * body, .03 * room * big, 1700 * deep, .8, .0015, .0025); jet(lo, 1.35 * body, .05 * room * big, 680 * deep, .85, .002, .003); jet(lo, 1.4 * body, .075 * room * big, 300 * deep, .9, .003, .004); jet(lo, .9 * body, .125 * room * big, 135 * deep, .8, .005, .009);
     /* a fast bullet drags its own crack along, thrown back by whatever it passes */
-    if (fast > 380) { const k = Math.min(1.25, (fast - 343) / 420); for (let i = 0; i < 11; i++) { const at = .008 + .07 * Math.pow(R(), 1.6), T = .0002 * SR * Math.pow(bore / 7.8, .75), s = Math.round(at * SR), v = k * 1.1 * (R() < .5 ? -1 : 1) * Math.exp(-at / .034); for (let j = 0; j < T * 2 && s + j < n; j++) out[s + j] += v * (1 - j / T); } }
+    if (fast > 380) { const k = Math.min(1.25, (fast - 343) / 420); for (let i = 0; i < 12; i++) { const at = .008 + .075 * Math.pow(R(), 1.5), T = .0002 * SR * Math.pow(bore / 7.8, .75), s = Math.round(at * SR), v = k * 1.25 * (R() < .5 ? -1 : 1) * Math.exp(-at / .036); for (let j = 0; j < T * 2 && s + j < n; j++) hi[s + j] += v * (1 - j / T); } }
+    /* the same blast once more off the ground, the nearest trunks and your own hat, duller each time: that is what gives it size */
+    { const dry = new Float32Array(n), q = 1 - Math.exp(-TAU * 2600 * deep / SR); for (let i = 0; i < n; i++) dry[i] = lo[i] + hi[i] * .5; for (const [at, v] of [[.0138, .42], [.0221, -.34], [.0345, .3], [.0518, -.22], [.0762, .16]]) { const s = Math.round(at * (.9 + .25 * big) * SR); let y = 0, z = 0; for (let i = 0; i < n - s; i++) { y += (dry[i] - y) * q; z += (y - z) * q; lo[s + i] += z * v; } } }
+    /* the push in the chest: a deep note that falls as the gas spreads, pressed hard enough that small speakers carry it too */
+    const f0 = 50 * Math.pow(deep, .5) * rr(.94, 1.06), d = (.032 + .066 * big) * rr(.92, 1.08) * (shot ? 1.1 : 1) * (body < .5 ? .4 : 1), push = .62 * Math.min(1, .3 + .7 * big * big) * (body < .5 ? .5 : 1); let p = 0, hx = 0, hy = 0, wob = 0; const hp = Math.exp(-TAU * 30 / SR), wk = 1 - Math.exp(-TAU * 45 / SR);
     /* ears and microphones both flatten a sound this strong, and that is half of what makes it sound big */
-    for (let i = 0; i < n; i++) out[i] = Math.tanh(out[i] * 1.15);
-    /* the push you feel in the chest, under the rest */
-    { const f0 = 88 * Math.pow(deep, .7), d = .03 * big + .008; let p = 0; const v = .5 * Math.min(1.35, big * big); for (let i = 0; i < n; i++) { const t = i / SR; p += TAU * f0 * (1 + 1.5 * Math.exp(-t / .012)) / SR; out[i] += Math.tanh(Math.sin(p) * 1.8) * v * Math.exp(-t / d) * Math.min(1, t / .0015); } }
-    let hx = 0, hy = 0; const hp = Math.exp(-TAU * 45 / SR); for (let i = 0; i < n; i++) { const v = out[i], f = i > n * .8 ? (n - i) / (n * .2) : 1; hy = hp * (hy + v - hx); hx = v; const y = hy * f * .86; out[i] = y > -.7 && y < .7 ? y : Math.sign(y) * (.7 + .29 * Math.tanh((Math.abs(y) - .7) / .29)); }
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, e = Math.exp(-t / d); wob += (R() * 2 - 1 - wob) * wk; p += TAU * f0 * (1 + 2.3 * Math.exp(-t / .016) + .5 * Math.exp(-t / .07) + wob * 5) / SR;   /* air is never as even as a drum */
+     
+      const v = .74 * Math.tanh(hi[i] * 1.25) + .6 * Math.tanh(lo[i] * 1.5) + Math.tanh(Math.sin(p) * (.6 + 2.4 * e)) * push * e * Math.min(1, t / .0015), f = i > n * .75 ? .5 + .5 * Math.cos(Math.PI * (i / n - .75) / .25) : 1;
+      hy = hp * (hy + v - hx); hx = v; out[i] = .98 * Math.tanh(hy * f * 1.12);
+    }
     return out;
   };
-  /* parts of a gun, struck or sliding */
-  const steel = (k, v, d) => () => hit({ t: .11 * d, ring: [[1150 * k, .011 * d, .55], [2380 * k, .013 * d, .8], [3870 * k, .009 * d, .7], [5650 * k, .006 * d, .45], [7900 * k, .004 * d, .25], [330 * k, .01 * d, .5]], click: [.9, .0014, 9000] }).map(x => x * v);
-  const slide = (t, f, v) => () => air({ t, a: [[0, 0], [.2, .7], [.8, 1], [1, 0]], band: [[f, f * 1.25, 2.4, 1], [f * 2.3, f * 2.6, 2, .7]], puff: .5, rough: 90 }).map(x => x * v);
-  const wood = (f, v) => () => hit({ t: .09, ring: [[f, .014, 1], [f * 2.1, .008, .5], [f * 3.7, .004, .3]], click: [.6, .0018, 3500] }).map(x => x * v);
-  const tink = v => () => hit({ t: .3, ring: [[4180, .05, .6], [6920, .038, .5], [9150, .02, .35], [2730, .025, .25]], click: [.3, .0008, 12000] }).map(x => x * v);
-  Y.steel = steel;
-  /* working the action, as [share of the cycle, sound]; the same shares move the parts on screen */
-  Y.ACTION = {
-    bolt: k => [[.02, steel(1.1 * k, .55, .8)], [.1, slide(.09, 1700 * k, .5)], [.4, steel(.9 * k, .9, 1)], [.47, tink(.22)], [.58, slide(.09, 1500 * k, .5)], [.86, steel(.95 * k, .8, .9)], [.96, steel(1.25 * k, 1, .8)]],
-    lever: k => [[.02, steel(1 * k, .8, .9)], [.08, slide(.07, 1300 * k, .5)], [.42, steel(.82 * k, 1, 1.2)], [.46, tink(.2)], [.56, slide(.07, 1200 * k, .45)], [.9, steel(.9 * k, 1.1, 1.1)], [.94, wood(420, .6)]],
-    pump: k => [[.04, slide(.09, 900 * k, .8)], [.34, steel(.62 * k, 1.1, 1.3)], [.36, wood(260, 1)], [.44, tink(.12)], [.52, slide(.09, 1000 * k, .8)], [.86, steel(.7 * k, 1.2, 1.2)], [.88, wood(300, .9)]]
+  /* ---------------- parts of a gun ----------------
+     Metal on metal has three sides: the snap of the contact, the short ring of the small parts, and the dull knock of the whole
+     gun around them. Real parts never meet just once either: each contact rattles for a few thousandths of a second. */
+  const peak = (x, v) => { let p = 1e-9; for (let i = 0; i < x.length; i++) p = Math.max(p, Math.abs(x[i])); for (let i = 0; i < x.length; i++) x[i] *= v / p; return x; };
+  /* v loudness. w weight: .5 a small catch, 1 a bolt handle, 3 a closing breech. b brightness, r ring, k knock, n bounces */
+  const clack = (v, o) => () => {
+    o = o || {}; const w = o.w || 1, br = o.b === undefined ? 1 : o.b, f = 1650 * Math.pow(w, -.4), l = [], part = [1, 1.47, 2.09, 2.76, 3.42, 4.71, 6.27].map(q => [q * rr(.95, 1.05), rr(.55, 1.1), rr(.75, 1.3)]), h = Math.pow(w, -.28), kn = (o.k === undefined ? 1 : o.k) * .85 * Math.pow(w, .5);
+    const once = (at, s) => l.push([at, s, hit({ t: .09, ring: part.map(([q, a, d]) => [Math.min(f * q, SR * .44), .011 * (o.r || 1) * d * Math.pow(q, -.6), a * Math.pow(q, br - 1.75)]), click: [1.3 * br, .0009 + .0005 * w, 4500 + 6500 * br] })]);
+    let at = 0; once(0, 1); for (let i = 0; i < (o.n === undefined ? 2 : o.n); i++) { at += rr(.0045, .012) * (1 + .25 * i); once(at, rr(.2, .45) / (1 + i * .8)); }
+    l.push([0, kn, hit({ t: .15, ring: [[176 * h, .021, 1], [291 * h, .016, .85], [468 * h, .011, .65], [742 * h, .007, .45]], drop: .3, click: [.5, .0022, 1400] })]);
+    return peak(mix(l), v);
   };
-  /* loading, as [share of the time, sound] */
+  /* sliding in a track: hundreds of tiny catches a second, each one ringing the part a little. It speeds up until it meets its stop. t seconds, f pitch */
+  const scrape = (v, t, f, o) => () => {
+    o = o || {}; const n = Math.round(t * SR), m = n + Math.round(.012 * SR), out = new Float32Array(m), dens = (o.dens || 900) / SR, P = [[f, .0013, 1], [f * 1.87, .0009, .9], [f * 3.2, .0006, .7], [f * .42, .003, o.low || .5]].map(([q, d, a]) => { const e = Math.exp(-1 / (d * SR)); return [2 * e * Math.cos(TAU * Math.min(q, SR * .45) / SR), -e * e, a, 0, 0]; }); let to = 1, grit = 1;
+    for (let i = 0; i < m; i++) { const u = i / n, sp = u < 1 ? Math.pow(Math.sin(Math.PI * (u * .9 + .05)), .7) * (.35 + .65 * u) : 0; if (i % 96 === 0) to = rr(.3, 1.4); grit += (to - grit) * .01; const x = ((R() < dens * (.3 + sp) ? (R() * 2 - 1) * 2.4 : 0) + (R() * 2 - 1) * .1) * sp * grit; let y = 0; for (const p of P) { const z = x + p[0] * p[3] + p[1] * p[4]; p[4] = p[3]; p[3] = z; y += z * p[2]; } out[i] = y; }
+    return peak(out, v);
+  };
+  /* wood, plastic or the heel of a hand */
+  const thud = (v, f, top) => () => peak(hit({ t: .2, ring: [[f, .028, 1], [f * 1.63, .019, .65], [f * 2.4, .012, .4], [f * 3.9, .006, .2]], drop: .5, click: [.9, .003, top || 1800] }), v);
+  const cloth = (v, t) => () => peak(air({ t, a: [[0, 0], [.3, 1], [.55, .45], [.75, .8], [1, 0]], band: [[650, 1300, .8, 1], [2400, 3300, .8, .45]], puff: .6, rough: 45 }), v);
+  const tink = v => () => hit({ t: .3, ring: [[4180, .05, .6], [6920, .038, .5], [9150, .02, .35], [2730, .025, .25]], click: [.3, .0008, 12000] }).map(x => x * v);
+  Y.clack = clack;
+  const each = (n, f) => Array.from({ length: n }, (_, i) => f(i)).flat(), L = -.16, RT = .2;   /* which hand does it */
+  /* working the action, as [share of the cycle, sound, side]; the same shares move the parts on screen. k: a light gun rings higher */
+  Y.ACTION = {
+    bolt: k => [[.02, clack(.62, { w: .95 / k, b: 1.15 }), RT], [.1, scrape(.42, .1, 1550 * k), RT], [.4, clack(.85, { w: 1.5 / k }), RT], [.47, tink(.22), .35], [.58, scrape(.42, .09, 1400 * k), RT], [.86, clack(1, { w: 2 / k, r: 1.2, k: 1.3 }), .12], [.96, clack(.85, { w: 1.1 / k, b: 1.25 }), RT]],
+    lever: k => [[.02, clack(.75, { w: 1.2 / k }), RT], [.08, scrape(.42, .075, 1150 * k), .1], [.42, clack(.95, { w: 2 / k, b: .85, n: 3, k: 1.4 }), .1], [.46, tink(.2), .35], [.56, scrape(.4, .07, 1050 * k), .1], [.9, clack(1.05, { w: 2.3 / k, k: 1.5, r: 1.15 }), .1], [.93, thud(.45, 230), RT]],
+    pump: k => [[.04, scrape(.6, .09, 780 * k, { low: 1.2 }), L], [.34, clack(1, { w: 2.5 / k, b: .75, n: 3, k: 1.6 }), 0], [.35, thud(.55, 170), L], [.45, thud(.16, 520, 5000), .35], [.52, scrape(.6, .09, 860 * k, { low: 1.2 }), L], [.86, clack(1.1, { w: 2.7 / k, b: .85, r: 1.2, n: 3, k: 1.7 }), 0], [.87, thud(.6, 200), L]]
+  };
+  /* loading, as [share of the time, sound, side] */
+  const shut = (t, d) => [[t, scrape(.45, .09, 1400), RT], [t + d, clack(1.05, { w: 2.1, b: 1.05, r: 1.3, k: 1.3 }), .12], [t + d * 2, clack(.9, { w: 1.2, b: 1.25, r: 1.1 }), RT]], open = t => [[t, clack(.68, { w: .95, b: 1.15 }), RT], [t + .03, scrape(.45, .1, 1550), RT], [t + .085, clack(.85, { w: 1.6, b: .9 }), RT]];
   Y.LOAD = {
-    mag: () => [[.08, steel(1.15, .7, .7)], [.16, slide(.12, 900, .5)], [.24, wood(340, .5)], [.52, wood(380, .6)], [.58, slide(.1, 1100, .5)], [.66, steel(.8, 1, 1)], [.8, slide(.09, 1600, .5)], [.88, steel(.95, .9, 1)], [.95, steel(1.25, 1, .8)]],
-    top: () => [[.06, steel(1.1, .6, .8)], [.13, slide(.1, 1700, .5)], ...[.28, .42, .56].map((t, i) => [t, steel(1.35 + i * .04, .6, .6)]), [.76, slide(.1, 1500, .5)], [.86, steel(.95, .9, 1)], [.94, steel(1.25, 1, .8)]],
-    gate: n => [...Array.from({ length: n }, (_, i) => [.06 + i * .66 / n, steel(1.25 + (i % 3) * .06, .7, .6)]), [.8, steel(1, .8, .9)], [.87, steel(.82, .9, 1.1)], [.95, steel(.9, 1.1, 1.1)]],
-    shells: n => [...Array.from({ length: n }, (_, i) => [.05 + i * .68 / n, wood(300 + (i % 2) * 25, .9)]), ...Array.from({ length: n }, (_, i) => [.1 + i * .68 / n, steel(1.1, .55, .6)]), [.82, slide(.09, 900, .8)], [.87, steel(.62, 1.1, 1.3)], [.95, steel(.7, 1.2, 1.2)]],
-    hinge: n => [[.06, steel(.7, 1, 1.2)], [.1, wood(230, .9)], ...Array.from({ length: n }, (_, i) => [.18 + i * .05, tink(.5)]), ...Array.from({ length: n }, (_, i) => [.46 + i * .13, wood(330 + i * 30, .8)]), [.86, steel(.62, 1.4, 1.4)], [.87, wood(190, 1)], [.96, steel(1.4, .6, .6)]]
+    /* the empty box comes out and goes in a pocket, a full one clicks home with a slap, then the bolt */
+    mag: () => [[.03, clack(.5, { w: .6, b: 1.2, n: 1, k: .5 }), L], [.065, scrape(.34, .11, 1150, { low: .9 }), L], [.125, clack(.64, { w: 1.5, b: .6, n: 3, k: 1.5 }), L], [.2, cloth(.16, .3), L], [.31, thud(.26, 210, 900), L], [.39, clack(.26, { w: .7, b: .8 }), L], [.49, clack(.5, { w: .9, b: .8 }), L], [.51, scrape(.4, .09, 950, { low: .9 }), L], [.56, clack(1, { w: 2.4, r: 1.4, n: 3, k: 1.5 }), -.08], [.565, thud(.72, 150), -.08], ...open(.69), ...shut(.845, .05)],
+    /* bolt back, rounds pressed in one by one, bolt shut */
+    top: () => [...open(.03), ...each(3, i => [[.25 + i * .15, tink(.16), .05], [.265 + i * .15, scrape(.26, .05, 2100), .05], [.285 + i * .15, clack(.62, { w: .75, b: 1.1, n: 1, k: .9 }), .05]]), ...shut(.8, .055)],
+    gate: n => [...each(n, i => { const t = .05 + i * .67 / n; return [[t, tink(.13), .12], [t + .012, scrape(.3, .05, 1700), .12], [t + .034, clack(.62, { w: .75 + (i % 3) * .06, b: 1.05, n: 1, k: 1 }), .12]]; }), [.78, clack(.75, { w: 1.3, b: .9 }), RT], [.8, scrape(.42, .075, 1100), .1], [.85, clack(.95, { w: 2, b: .85, n: 3, k: 1.4 }), .1], [.885, scrape(.4, .07, 1050), .1], [.93, clack(1.05, { w: 2.3, k: 1.5, r: 1.15 }), .1], [.938, thud(.45, 230), RT]],
+    shells: n => [...each(n, i => { const t = .04 + i * .7 / n; return [[t, thud(.45, 300 + (i % 2) * 25), L], [t + .012, scrape(.34, .065, 620, { low: 1.2 }), L], [t + .045, clack(.66, { w: .95, b: .7, n: 1, k: 1.3 }), L]]; }), [.8, clack(.45, { w: 1 }), L], [.815, scrape(.6, .09, 780, { low: 1.2 }), L], [.855, clack(1, { w: 2.5, b: .75, n: 3, k: 1.6 }), 0], [.86, thud(.6, 170), L], [.885, scrape(.6, .085, 860, { low: 1.2 }), L], [.93, clack(1.1, { w: 2.7, b: .85, r: 1.2, n: 3, k: 1.7 }), 0], [.935, thud(.65, 200), L]],
+    /* the barrels drop open, the cases jump out, new ones thump in, and it all shuts like a safe */
+    hinge: n => [[.04, clack(.7, { w: 1.1, b: 1.1 }), .1], [.07, scrape(.34, .1, 520, { low: 1.4, dens: 500 }), 0], [.125, clack(.95, { w: 2.9, b: .6, k: 1.8 }), 0], [.13, thud(.6, 140), 0], ...each(n, i => [[.17 + i * .045, tink(.34), .3]]), [.24, cloth(.14, .28), RT], ...each(n, i => [[.43 + i * .14, thud(.42, 350 + i * 30, 2600), .1], [.445 + i * .14, scrape(.24, .05, 1500), .1], [.47 + i * .14, clack(.52, { w: .8, b: .9, n: 1 }), .1]]), [.82, scrape(.3, .09, 480, { low: 1.4, dens: 500 }), 0], [.87, clack(1.15, { w: 3.3, b: .8, r: 1.3, n: 3, k: 1.9 }), 0], [.875, thud(.8, 125), 0], [.94, clack(.6, { w: .8, b: 1.3, n: 1 }), .1]],
+    /* a crossbow: the string creaks back over a ratchet until the catch takes it, then the bolt goes on the rail. The shares follow the string on screen */
+    cross: () => [[.04, thud(.4, 240), 0], [.1, cloth(.14, .22), 0], [.18, scrape(.34, 1, 210, { low: 1.5, dens: 130 }), 0], ...each(10, i => [[.18 + i * .052 + rr(-.004, .004), clack(.34 + i * .02, { w: .55 + i * .03, b: 1.1, n: 1, k: .8 }), .08]]), [.715, clack(1, { w: 2, r: 1.2, k: 1.5 }), 0], [.72, thud(.5, 190), 0], [.82, thud(.26, 430, 3500), .1], [.845, scrape(.16, .09, 1900), .1], [.895, clack(.36, { w: .5, b: 1.2, n: 0, k: .6 }), .1]]
   };
 
   /* ---------------- what the land sends back: a stereo echo for each place ----------------

@@ -4,7 +4,7 @@
   'use strict';
   const HM = root.HM, M = HM.M, Q = HM.rules, Y = HM.sounds;
   const S = HM.audio = { on: false, vol: .8, music: .5 };
-  let ac = null, out, sfx, wet, amb, mus, con, white, pink, ambNodes = [], timers = [], place = '';
+  let ac = null, out, hot, sfx, wet, amb, mus, con, white, pink, ambNodes = [], timers = [], place = '';
   const r = (a, b) => a + Math.random() * (b - a);
 
   /* browsers start audio only from a tap or key press */
@@ -15,6 +15,8 @@
     /* a gentle squeeze for the whole mix, then a hard stop so that a big gun never crackles */
     const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = .004; comp.release.value = .24; const lim = ac.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 1; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .08;
     out = ac.createGain(); out.gain.value = S.vol; out.connect(comp); comp.connect(lim); lim.connect(ac.destination);
+    /* your own gun goes around the squeeze, straight to the stop: squeezed, it would lose its weight after the first instant */
+    hot = ac.createGain(); hot.gain.value = S.vol; hot.connect(lim);
     sfx = ac.createGain(); sfx.connect(out); amb = ac.createGain(); amb.gain.value = .5; amb.connect(out); mus = ac.createGain(); mus.gain.value = S.music * .5; mus.connect(out);
     white = buf(2, () => Math.random() * 2 - 1); let b0 = 0, b1 = 0, b2 = 0; pink = buf(4, () => { const w = Math.random() * 2 - 1; b0 = .997 * b0 + w * .029; b1 = .985 * b1 + w * .032; b2 = .95 * b2 + w * .048; return (b0 + b1 + b2 + w * .05) * 1.6; });
     wet = ac.createGain(); land('camp'); S.on = true; if (place) { const p = place; place = ''; S.scene(p); }
@@ -24,7 +26,7 @@
   /* the echo of the place you are in. The old one fades while the new one takes over */
   const lands = {};
   function land(id) { const old = con; con = ac.createConvolver(); con.normalize = false; con.buffer = lands[id] || (lands[id] = wrap(Y.land(id, ac.sampleRate), ac.sampleRate)); wet.connect(con); con.connect(out); if (old) { wet.disconnect(old); setTimeout(() => old.disconnect(), 5000); } }
-  S.setVol = v => { S.vol = v; if (out) out.gain.setTargetAtTime(v, ac.currentTime, .05); };
+  S.setVol = v => { S.vol = v; if (out) for (const g of [out, hot]) g.gain.setTargetAtTime(v, ac.currentTime, .05); };
   S.setMusic = v => { S.music = v; if (mus) mus.gain.setTargetAtTime(v * .5, ac.currentTime, .1); };
 
   /* a place to send sound: volume, stereo position, echo */
@@ -61,24 +63,25 @@
   /* guns: the shot itself in three takes, and the parts of its action, made once and kept */
   const kit = {};
   S.gun = W => {
-    if (!W.load || !ac) return null; if (kit[W.id]) return kit[W.id]; const R = ac.sampleRate, k = Math.sqrt(3.5 / W.load[4]) * Math.pow(7.8 / W.load[3], .35), set = (l, n) => (l || []).map(([u, f], i) => [u, wrap(Y.piece(f, M.hash(W.id + n + i), R), R)]);
+    if ((!W.load && W.kind !== 'crossbow') || !ac) return null; if (kit[W.id]) return kit[W.id]; const R = ac.sampleRate, set = (l, n) => (l || []).map(([u, f, side], i) => [u, wrap(Y.piece(f, M.hash(W.id + n + i), R), R), side || 0]); if (!W.load) return kit[W.id] = { load: set(Y.LOAD.cross(), 'load') };
+    const k = Math.sqrt(3.5 / W.load[4]) * Math.pow(7.8 / W.load[3], .35);
     const load = W.act === 'lever' ? Y.LOAD.gate(Math.min(5, W.mag)) : W.act === 'pump' ? Y.LOAD.shells(W.mag) : W.act === 'hinge' ? Y.LOAD.hinge(W.mag) : W.clip ? Y.LOAD.mag() : Y.LOAD.top();
-    return kit[W.id] = { shot: [0, 1, 2].map(i => wrap(Y.shot(W, i, R), R)), act: set(Y.ACTION[W.act] && Y.ACTION[W.act](k), 'act'), load: set(load, 'load'), dry: wrap(Y.piece(Y.steel(1.3 * k, 1, .7), 5, R), R) };
+    return kit[W.id] = { shot: [0, 1, 2].map(i => wrap(Y.shot(W, i, R), R)), act: set(Y.ACTION[W.act] && Y.ACTION[W.act](k), 'act'), load: set(load, 'load'), dry: wrap(Y.piece(Y.clack(1, { w: .7 / k, b: 1.25, n: 1, k: .8 }), 5, R), R) };
   };
   S.arm = list => { if (S.on) list.forEach(W => S.gun(W)); };
   /* how loud each one is beside the others, in dB: a .22 only snaps, an elephant gun fills the valley */
-  const punch = W => Math.pow(10, M.clamp((W.kind === 'shotgun' ? .3 : -1.2) + 7.5 * Math.log10(W.load[1] / 2.9), -4.5, 1.6) / 20);
+  const punch = W => Math.pow(10, M.clamp((W.kind === 'shotgun' ? .3 : -1.2) + 7.5 * Math.log10(W.load[1] / 2.9), -3.2, 1.6) / 20);
   let handling = [];
   const hush = () => { handling.forEach(s => { try { s.stop(); } catch (e) { /* over already */ } }); handling = []; };
   S.fire = play((t, W, mine, x, z, lv) => {
     if (W.load) {
       const K = S.gun(W), big = punch(W), b = K.shot[Math.random() * 3 | 0]; still = t + 3 + 6 * big;
       if (mine) {
-        sound(b, t, { v: 1.02 * big * r(.95, 1.05), rate: r(.985, 1.015), echo: 2.3 });
+        sound(b, t, { v: 1.16 * big * r(.96, 1.04), rate: r(.985, 1.015), echo: 1.2, bus: hot });
         /* your ears close for a moment after a big one */
         amb.gain.cancelScheduledValues(t); amb.gain.setTargetAtTime(.5 * (1 - .8 * Math.min(1, big)), t, .012); amb.gain.setTargetAtTime(.5, t + .18 + .3 * big, .55);
-        hush(); const T = W.cycle * Q.quick(W, lv || 1); K.act.forEach(([u, q]) => handling.push(sound(q, t + T * (.2 + .8 * u), { v: .1 + .15 * big, rate: r(.97, 1.03), pan: .12, echo: .1 })));
-      } else { const p = at(x, z, 520); if (p.v > .004) sound(b, t + p.d / 343, { v: 1.3 * big * p.v, rate: r(.985, 1.015), pan: p.pan, cut: 11000 / (1 + p.d / 32), echo: 2 + p.d / 45 }); }
+        hush(); const T = W.cycle * Q.quick(W, lv || 1); K.act.forEach(([u, q, side]) => handling.push(sound(q, t + T * (.2 + .8 * u), { v: .4 + .14 * big, rate: r(.97, 1.03), pan: side, echo: .1 })));
+      } else { const p = at(x, z, 520); if (p.v > .004) sound(b, t + p.d / 343, { v: .85 * big * p.v, rate: r(.985, 1.015), pan: p.pan, cut: 11000 / (1 + p.d / 32), echo: 1.4 + p.d / 45 }); }
       return;
     }
     const p = mine ? { v: 1, pan: 0, d: 0 } : at(x, z, 70); if (p.v < .01) return;
@@ -86,8 +89,7 @@
     noise(b, t, { f: 3400, f2: 700, q: .8, v: .5, d: .13 }); tone(b, t, { w: 'triangle', f: lo * 1.5, f2: lo, ft: .05, v: .55, d: .2 }); tone(b, t, { w: 'sawtooth', f: lo * 3.02, f2: lo * 2.6, v: .13, d: .16, lp: 1300 }); if (x1) noise(b, t, { f: 1500, q: 2, v: .5, d: .035 }); if (W.shaft === 'storm') { tone(b, t, { f: 1800, f2: 420, v: .14, d: .5 }); noise(b, t, { type: 'highpass', f: 5200, v: .12, d: .5 }); }
   });
   S.reload = play((t, W, lv) => {
-    const d = W.reload * Q.quick(W, lv || 1); hush(); if (W.load) { S.gun(W).load.forEach(([u, q]) => handling.push(sound(q, t + d * u, { v: .25, rate: r(.96, 1.04), pan: .1, echo: .1 }))); return; }
-    const b = bus(2.6); for (let i = 0; i < 9; i++) noise(b, t + d * .15 + i * d * .06, { f: 1500 + i * 60, q: 8, v: .22, d: .025 }); noise(b, t + d * .8, { f: 900, q: 3, v: .4, d: .06 });
+    const d = W.reload * Q.quick(W, lv || 1), K = S.gun(W); hush(); if (K) K.load.forEach(([u, q, side]) => handling.push(sound(q, t + d * u, { v: .62, rate: r(.96, 1.04), pan: side, echo: .12 })));
   });
   S.empty = play((t, W) => { if (W && W.load) { sound(S.gun(W).dry, t, { v: .4 }); return; } const b = bus(3); noise(b, t, { f: 2300, q: 6, v: .35, d: .025 }); });
   S.swap = play(t => { hush(); const b = bus(1.5); noise(b, t, { f: 700, f2: 1500, q: 1.4, v: .25, a: .05, d: .16 }); });

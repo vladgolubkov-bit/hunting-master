@@ -100,14 +100,16 @@
         p.ads = M.damp(p.ads, p.draw > .3 ? 1 : 0, 9, dt);
       } else {
         const magn = W.mag || 1, dry = g.mag <= 0 && g.ammo <= 0; p.stay = Math.max(0, p.stay - dt);
-        if (inp.cancel && (p.hold || p.late > 0)) { p.hold = false; p.late = 0; p.block = true; this.ev.emit('relax'); }
+        if (inp.cancel && !inp.two && (p.hold || p.late > 0)) { p.hold = false; p.late = 0; p.block = true; this.ev.emit('relax'); }
         if (press && dry) this.ev.emit('empty');
-        if (inp.fire) p.hold = !p.block && !dry; else { p.block = false; if (p.hold) { p.hold = false; if (g.re <= 0 && g.mag > 0) p.late = .3; } }
+        /* a mouse has a button for each: right looks down the sights, left shoots. With one thumb, holding aims and letting go shoots */
+        if (inp.two) { p.hold = !!inp.aim; if (press && g.mag > 0 && g.re <= 0) p.late = .3; }
+        else if (inp.fire) p.hold = !p.block && !dry; else { p.block = false; if (p.hold) { p.hold = false; if (g.re <= 0 && g.mag > 0) p.late = .3; } }
         if (g.re > 0) { g.re -= dt; if (g.re <= 0) { const n = Math.min(magn - g.mag, g.ammo); g.mag += n; g.ammo -= n; g.re = 0; this.ev.emit('loaded', g); } } else if ((inp.reload && g.mag < magn && g.ammo > 0) || (g.mag <= 0 && g.ammo > 0 && g.cool <= 0 && g.act <= 0)) { g.re = W.reload * Q.quick(W, g.lv); p.late = 0; this.ev.emit('reload', g); }
         /* let go while the bolt is still moving, and the shot leaves as soon as it is shut */
-        if (p.late > 0) { p.late -= dt; if (g.mag > 0 && g.cool <= 0 && g.re <= 0) { p.late = 0; p.stay = p.ads < .9 ? 0 : W.scope ? .7 : .35; g.mag--; g.cool = W.cycle ? W.cycle * Q.quick(W, g.lv) : .25; g.act = W.act && W.act !== 'hinge' ? 1 : 0; this.fire(g, 1, 0); } }
+        if (p.late > 0) { p.late -= dt; if (g.mag > 0 && g.cool <= 0 && g.re <= 0) { p.late = 0; p.stay = inp.two || p.ads < .9 ? 0 : W.scope ? .7 : .35; g.mag--; g.cool = W.cycle ? W.cycle * Q.quick(W, g.lv) : .25; g.act = W.act && W.act !== 'hinge' ? 1 : 0; this.fire(g, 1, 0); } }
         /* after a shot the sights stay up for a moment, to see where it went */
-        p.ads = M.damp(p.ads, p.stay > 0 || (g.re <= 0 && (p.hold || p.late > 0)) ? 1 : 0, 11, dt);
+        p.ads = M.damp(p.ads, p.stay > 0 || (inp.two ? p.hold && (g.re <= 0 || W.mag) : g.re <= 0 && (p.hold || p.late > 0)) ? 1 : 0, 11, dt);
       }
       /* the sway of a tired arm */
       const tired = bow ? M.smooth(3, 7, p.held) * 2.4 : 0, move = Math.min(1, p.v / 3);
