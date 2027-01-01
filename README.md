@@ -67,12 +67,16 @@ Bushes and cacti slow you down when you run into them, so go around them to keep
 
 ## The four tours
 
-| Tour | Main target | Weapons it brings | Gold score, which opens the next tour |
-|---|---|---|---|
-| 1. Whisperwood | White-tailed deer | Wooden bows | 3,200 |
-| 2. Redrock Canyon | Pronghorn | Crossbows, compounds, a .22 | 5,500 |
-| 3. Blackwater Bayou | Wild boar | Shotgun, lever-actions, scoped crossbows | 11,000 |
-| 4. Frostpeak | Bull elk | Long-range rifles | 16,000 (last tour) |
+| Tour | Main target | Weapons it brings | Bronze | Silver | Gold | Master |
+|---|---|---|---|---|---|---|
+| 1. Whisperwood | White-tailed deer | Wooden bows | 1,000 | 2,500 | 4,500 | 7,000 |
+| 2. Redrock Canyon | Pronghorn | Crossbows, compounds, a .22 | 1,600 | 4,000 | 7,000 | 11,000 |
+| 3. Blackwater Bayou | Wild boar | Shotgun, lever-actions, scoped crossbows | 3,000 | 7,000 | 12,000 | 19,000 |
+| 4. Frostpeak | Bull elk | Long-range rifles | 8,000 | 20,000 | 40,000 | 70,000 |
+
+Ten hunts with a Master score open the next tour. The tour's card and the results show how many you have. Tours that were open before this rule stay open.
+
+A hunt pays gold for its score, its medal, its accuracy and its vital shots. Points past the Master score are worth a quarter, so one huge hunt does not pay for everything.
 
 Chests and the daily market only hold cards for weapons from tours the hunter has opened. Each card in a chest rolls on that chest's odds by itself, so nothing is promised: a chest can come out all common, or all legendary.
 
@@ -90,7 +94,7 @@ Every gun in `js/data.js` has a `load`: bullet weight and powder weight in grams
 
 ## Change the game
 
-Almost every number is in `js/data.js`: weapons and their tour (`tour: 0` is the first), cards and gold per level (`HM.RARITY`), damage, arrow speed, chest prices and odds, the daily market, animals, points, tour goals and gold.
+Almost every number is in `js/data.js`: weapons and their tour (`tour: 0` is the first), cards and gold per level (`HM.RARITY`), damage, arrow speed, chest prices and odds, the daily market, animals, points, the score for each medal (`marks`), how many Master hunts open a tour (`HM.MASTERS`) and the gold a hunt pays (`gold`, `HM.MEDALS`).
 
 | File | What it does |
 |---|---|

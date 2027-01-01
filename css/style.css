@@ -108,6 +108,7 @@ svg.i { width: 1.35em; height: 1.35em; flex: none; fill: none; stroke: currentCo
 .tour.shut { filter: saturate(.3) brightness(.72); }
 .bar { height: 9px; background: rgba(244, 236, 216, .17); border-radius: 5px; overflow: hidden; position: relative; }
 .bar i { display: block; height: 100%; background: var(--blaze); border-radius: 5px; transition: width .5s; }
+.ten { display: flex; gap: 3px; } .ten i { flex: 1; height: 9px; border-radius: 3px; background: rgba(244, 236, 216, .2); } .ten i.on { background: var(--gold); }
 .medals { display: flex; gap: 6px; }
 /* a medal is bright once it has been earned and unlit before that */
 .medal { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; line-height: 1; font-weight: 800; color: #1c1206; flex: none; box-shadow: 0 0 0 1.5px rgba(15, 29, 24, .5), 0 2px 5px rgba(0, 0, 0, .3); }
@@ -278,6 +279,7 @@ input[type=range] { appearance: none; -webkit-appearance: none; height: 44px; pa
 #res h2 { font-size: clamp(32px, 8.4vw, 58px); } #res .total { font-size: clamp(62px, 19vw, 118px); font-weight: 800; line-height: .9; margin-bottom: .07em; } #res .bar { height: 14px; } #res .bar i { transition: width 1.6s cubic-bezier(.2, .7, .3, 1); }
 #res .tick { position: relative; height: 34px; margin-top: 5px; } #res .tick span { position: absolute; transform: translateX(-50%); font-size: 13px; font-weight: 600; text-align: center; line-height: 1.2; color: var(--dim); white-space: nowrap; } #res .tick span.on { color: var(--bone); }
 #res table { border-collapse: collapse; width: 100%; font-weight: 600; } #res td { padding: 7px 0; border-bottom: 1px solid var(--pine3); } #res td:last-child { text-align: right; } #res tr:last-child td { border: 0; font-size: 21px; font-weight: 800; padding-top: 11px; }
+#res .climb { max-width: 420px; } #res .climb p { margin: 6px 0 0; font-size: 16px; font-weight: 600; }
 #res .won { background: var(--blaze); color: var(--ink); clip-path: var(--cut); padding: 14px 20px; font-weight: 800; font-size: 21px; line-height: 1.2; }
 @media (max-height: 480px) { #res .w { gap: 12px; } #res .total { font-size: 58px; } #res h2 { font-size: 30px; } }
 

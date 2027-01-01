@@ -50,11 +50,15 @@
   };
 
   /* ---------- end of a hunt ---------- */
-  Q.medal = (tour, score) => HM.MEDALS.find(m => score >= tour.goal * m.at) || null;
+  Q.medal = (tour, score) => HM.MEDALS.find(m => score >= tour.marks[m.id]) || null;
+  /* hunts with a Master score in a tour, and how many are still missing before the next one opens */
+  Q.masters = (p, ix) => p.ranks[HM.TOURS[ix].id].master;
+  Q.missing = (p, ix) => Math.max(0, HM.MASTERS - Q.masters(p, ix));
+  /* points past the Master score are worth a quarter, so that one huge hunt does not pay for everything */
   Q.payout = (tour, r) => {
-    const base = Math.round(r.score * tour.gold), md = Q.medal(tour, r.score), k = 1 + (tour.n - 1) * .75;
+    const top = tour.marks.master, base = Math.round((Math.min(r.score, top) + Math.max(0, r.score - top) * .25) * tour.gold), md = Q.medal(tour, r.score), k = 1 + (tour.n - 1) * .75;
     const medal = md ? Math.round(md.bonus * k) : 0, acc = r.shots >= 4 ? Math.round(base * .2 * Math.pow(r.hits / r.shots, 1.5)) : 0;
-    const vital = Math.round(r.vitals * 6 * k), party = r.party > 1 ? Math.round((base + medal) * .08 * (r.party - 1)) : 0;
+    const vital = Math.round(r.vitals * 2 * k), party = r.party > 1 ? Math.round((base + medal) * .08 * (r.party - 1)) : 0;
     return { base, medal, acc, vital, party, total: base + medal + acc + vital + party, md };
   };
 
@@ -158,8 +162,8 @@
     const rank = m => m ? HM.MEDALS.length - HM.MEDALS.findIndex(x => x.id === m) : 0;
     if (pay.md) p.ranks[t.id][pay.md.id]++;
     if (pay.md && rank(pay.md.id) > rank(p.medals[tourIx])) p.medals[tourIx] = pay.md.id;
-    /* the next tour opens only for hunters who had this one open themselves */
-    if (r.score >= t.goal && p.open === tourIx + 1 && p.open < HM.TOURS.length) { p.open++; out.unlocked = HM.TOURS[p.open - 1]; }
+    /* the next tour opens with the last Master hunt it takes, and only for hunters who had this one open themselves */
+    if (pay.md && pay.md.id === 'master' && !Q.missing(p, tourIx) && p.open === tourIx + 1 && p.open < HM.TOURS.length) { p.open++; out.unlocked = HM.TOURS[p.open - 1]; }
     return out;
   };
 

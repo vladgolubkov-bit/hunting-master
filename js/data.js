@@ -96,19 +96,22 @@
   ];
   HM.K = Object.fromEntries(HM.KINDS.map((k, i) => { k.i = i; k.brave = k.brave || 0; return [k.id, k]; }));
 
-  /* groups: [kinds, how many animals, group size, extra per added hunter]; rare: [kind, chance, group size] */
+  /* groups: [kinds, how many animals, group size, extra per added hunter]; rare: [kind, chance, group size];
+     marks: the score for each medal; gold: what a point is worth */
   HM.TOURS = [
-    { id: 'forest', n: 1, name: 'Whisperwood', place: 'Autumn pine forest', main: 'White-tailed deer', time: 300, goal: 3200, gold: .16,
+    { id: 'forest', n: 1, name: 'Whisperwood', place: 'Autumn pine forest', main: 'White-tailed deer', time: 300, marks: { bronze: 1000, silver: 2500, gold: 4500, master: 7000 }, gold: .024,
       groups: [[['doe', 'doe', 'buck'], 10, 3, 4], [['rabbit'], 6, 1, 2], [['pheasant'], 4, 2, 1], [['fox'], 2, 1, 1]], rare: [['bear', .6, 1], ['ghost', .14, 1]], arms: 'Wooden bows', accent: '#e08a2e', story: 'Mist, gold leaves and wary deer. Learn how your arrow falls.' },
-    { id: 'canyon', n: 2, name: 'Redrock Canyon', place: 'High desert mesas', main: 'Pronghorn', time: 300, goal: 5500, gold: .18,
+    { id: 'canyon', n: 2, name: 'Redrock Canyon', place: 'High desert mesas', main: 'Pronghorn', time: 300, marks: { bronze: 1600, silver: 4000, gold: 7000, master: 11000 }, gold: .024,
       groups: [[['pronghorn'], 10, 4, 4], [['jack'], 6, 1, 2], [['quail'], 5, 3, 2], [['coyote'], 2, 1, 1]], rare: [['ram', .6, 1], ['cougar', .15, 1]], arms: 'Crossbows, compounds, a .22', accent: '#d6602f', story: 'Open ground and the sharpest eyes in the west. Stay low and use the rocks.' },
-    { id: 'swamp', n: 3, name: 'Blackwater Bayou', place: 'Cypress swamp at dusk', main: 'Wild boar', time: 330, goal: 11000, gold: .2,
+    { id: 'swamp', n: 3, name: 'Blackwater Bayou', place: 'Cypress swamp at dusk', main: 'Wild boar', time: 330, marks: { bronze: 3000, silver: 7000, gold: 12000, master: 19000 }, gold: .022,
       groups: [[['boar'], 9, 3, 4], [['coon'], 4, 1, 1], [['duck'], 6, 3, 2], [['marsh'], 3, 1, 1]], rare: [['gator', .65, 1], ['ironhide', .15, 1]], arms: 'Shotgun, lever-actions, scoped crossbows', accent: '#8fa04a', story: 'Boar charge when hurt. Something heavy moves under the lilies.' },
-    { id: 'peak', n: 4, name: 'Frostpeak', place: 'Snow ridge under the aurora', main: 'Bull elk', time: 360, goal: 16000, gold: .22,
+    { id: 'peak', n: 4, name: 'Frostpeak', place: 'Snow ridge under the aurora', main: 'Bull elk', time: 360, marks: { bronze: 8000, silver: 20000, gold: 40000, master: 70000 }, gold: .014,
       groups: [[['elk'], 9, 3, 4], [['hare'], 5, 1, 2], [['ptarmigan'], 4, 2, 1], [['snowfox'], 2, 1, 1]], rare: [['wolf', .6, 3], ['kodiak', .15, 1]], arms: 'Long-range rifles', accent: '#6fb7d8', story: 'Long shots across open snow. The wolves hunt in threes.' }
   ];
-  /* medals as a share of the goal; gold medal opens the next tour */
-  HM.MEDALS = [{ id: 'master', name: 'Master', at: 1.6, bonus: 400 }, { id: 'gold', name: 'Gold', at: 1, bonus: 200 }, { id: 'silver', name: 'Silver', at: .6, bonus: 90 }, { id: 'bronze', name: 'Bronze', at: .25, bonus: 40 }];
+  /* this many hunts with a Master score open the next tour */
+  HM.MASTERS = 10;
+  /* bonus: gold for the medal in the first tour. Later tours pay more */
+  HM.MEDALS = [{ id: 'master', name: 'Master', bonus: 120 }, { id: 'gold', name: 'Gold', bonus: 60 }, { id: 'silver', name: 'Silver', bonus: 30 }, { id: 'bronze', name: 'Bronze', bonus: 12 }];
   HM.PLAYER_COLORS = ['#ff6a1a', '#c6f432', '#35d0ff', '#ff5fa8'];
   HM.MAX_PARTY = 4;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -95,7 +95,7 @@
   const inView = (h, e, a, y) => { const F = HM.fauna, m = a.m, P = h.pose(a), free = q => { const w = h.w.trace(e, q); return !w || w.t > .98; }; return free([a.x, y, a.z]) || free(F.toWorld(P, m.bird ? 2 : 3, [0, 0, 0])) || free(F.toWorld(P, 0, [0, 0, -.2 * m.len])); };
   H.frame = (h, dt, mates) => {
     if (!H.on) return; const p = h.me, g = h.gun, W = g.w, V = HM.view, R = HM.R, w = innerWidth, hh = innerHeight, cam = V.cam, st = h.stat, T = h.tour;
-    if (st.score !== lastScore) { lastScore = st.score; el.hScore.textContent = fmt(st.score); const md = Q.medal(T, st.score), nx = HM.MEDALS.slice().reverse().find(m => st.score < T.goal * m.at); el.hBar.firstChild.style.width = Math.min(100, st.score / T.goal * 100) + '%'; el.hBar.classList.toggle('full', st.score >= T.goal); el.hGoal.textContent = nx ? `${nx.name} at ${fmt(T.goal * nx.at)}` : `${md.name} medal`; }
+    if (st.score !== lastScore) { lastScore = st.score; el.hScore.textContent = fmt(st.score); const md = Q.medal(T, st.score), top = T.marks.master, nx = HM.MEDALS.slice().reverse().find(m => st.score < T.marks[m.id]); el.hBar.firstChild.style.width = Math.min(100, st.score / top * 100) + '%'; el.hBar.classList.toggle('full', st.score >= top); el.hGoal.textContent = nx ? `${nx.name} at ${fmt(T.marks[nx.id])}` : `${md.name} medal`; }
     const tm = HM.clock(h.left); if (shown.t !== tm) { shown.t = tm; el.hTime.textContent = tm; el.hTime.classList.toggle('low', h.left < 30); if (h.left <= 10 && h.left > 0) S.tick(h.left <= 1); }
     /* ammo */
     const am = W.kind === 'bow' ? `${g.ammo}` : `${g.mag} / ${g.ammo}`, key = W.id + am + (g.re > 0); if (shown.a !== key) { shown.a = key; el.ammo.innerHTML = `<b>${am}</b><span>${g.re > 0 ? 'Reloading' : esc(W.name)}</span>`; }
