@@ -1,0 +1,177 @@
+/* Hunting Master: plays everything you hear with Web Audio. No sound files: animals, guns and echoes are worked out in
+   sounds.js, and the small sounds of menus, steps and bows are made here from tones and noise. */
+(function (root) {
+  'use strict';
+  const HM = root.HM, M = HM.M, Q = HM.rules, Y = HM.sounds;
+  const S = HM.audio = { on: false, vol: .8, music: .5 };
+  let ac = null, out, sfx, wet, amb, mus, con, white, pink, ambNodes = [], timers = [], place = '';
+  const r = (a, b) => a + Math.random() * (b - a);
+
+  /* browsers start audio only from a tap or key press */
+  S.wake = () => {
+    if (ac) { if (ac.state !== 'running') ac.resume(); return; }
+    const C = root.AudioContext || root.webkitAudioContext; if (!C) return;
+    try { ac = new C(); } catch (e) { return; }
+    /* a gentle squeeze for the whole mix, then a hard stop so that a big gun never crackles */
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = .004; comp.release.value = .24; const lim = ac.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 1; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .08;
+    out = ac.createGain(); out.gain.value = S.vol; out.connect(comp); comp.connect(lim); lim.connect(ac.destination);
+    sfx = ac.createGain(); sfx.connect(out); amb = ac.createGain(); amb.gain.value = .5; amb.connect(out); mus = ac.createGain(); mus.gain.value = S.music * .5; mus.connect(out);
+    white = buf(2, () => Math.random() * 2 - 1); let b0 = 0, b1 = 0, b2 = 0; pink = buf(4, () => { const w = Math.random() * 2 - 1; b0 = .997 * b0 + w * .029; b1 = .985 * b1 + w * .032; b2 = .95 * b2 + w * .048; return (b0 + b1 + b2 + w * .05) * 1.6; });
+    wet = ac.createGain(); land('camp'); S.on = true; if (place) { const p = place; place = ''; S.scene(p); }
+  };
+  function buf(sec, fn) { const b = ac.createBuffer(1, ac.sampleRate * sec | 0, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = fn(i); return b; }
+  const wrap = (x, rate) => { const l = Array.isArray(x) ? x : [x], b = ac.createBuffer(l.length, l[0].length, rate); l.forEach((d, i) => b.getChannelData(i).set(d)); return b; };
+  /* the echo of the place you are in. The old one fades while the new one takes over */
+  const lands = {};
+  function land(id) { const old = con; con = ac.createConvolver(); con.normalize = false; con.buffer = lands[id] || (lands[id] = wrap(Y.land(id, ac.sampleRate), ac.sampleRate)); wet.connect(con); con.connect(out); if (old) { wet.disconnect(old); setTimeout(() => old.disconnect(), 5000); } }
+  S.setVol = v => { S.vol = v; if (out) out.gain.setTargetAtTime(v, ac.currentTime, .05); };
+  S.setMusic = v => { S.music = v; if (mus) mus.gain.setTargetAtTime(v * .5, ac.currentTime, .1); };
+
+  /* a place to send sound: volume, stereo position, echo */
+  function bus(v, pan, echo, dest) {
+    const g = ac.createGain(); g.gain.value = v; let e = g;
+    if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = M.clamp(pan, -1, 1); g.connect(p); e = p; }
+    e.connect(dest || sfx); if (echo) { const w = ac.createGain(); w.gain.value = echo; e.connect(w); w.connect(wet); } return g;
+  }
+  const env = (p, t, a, pk, d, end) => { p.setValueAtTime(.0001, t); p.linearRampToValueAtTime(pk, t + a); p.exponentialRampToValueAtTime(Math.max(.0001, end || .0001), t + a + d); };
+  function noise(b, t, o) { const s = ac.createBufferSource(); s.buffer = o.pink ? pink : white; s.loop = true; const f = ac.createBiquadFilter(); f.type = o.type || 'bandpass'; f.frequency.setValueAtTime(o.f, t); if (o.f2) f.frequency.exponentialRampToValueAtTime(o.f2, t + (o.ft || o.d)); f.Q.value = o.q || 1; const g = ac.createGain(); env(g.gain, t, o.a || .002, o.v, o.d); s.connect(f); f.connect(g); g.connect(b); s.start(t, Math.random() * 1.5); s.stop(t + (o.a || .002) + o.d + .05); return g; }
+  function tone(b, t, o) { const s = ac.createOscillator(); s.type = o.w || 'sine'; s.frequency.setValueAtTime(o.f, t); if (o.f2) s.frequency.exponentialRampToValueAtTime(o.f2, t + (o.ft || o.d)); if (o.vib) { const l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = o.vib[0]; lg.gain.value = o.vib[1]; l.connect(lg); lg.connect(s.frequency); l.start(t); l.stop(t + o.d + .3); } const g = ac.createGain(); env(g.gain, t, o.a || .003, o.v, o.d); let e = s; if (o.lp) { const f = ac.createBiquadFilter(); f.type = o.bp ? 'bandpass' : 'lowpass'; f.frequency.setValueAtTime(o.lp, t); if (o.lp2) f.frequency.exponentialRampToValueAtTime(o.lp2, t + o.d); f.Q.value = o.lq || 1; s.connect(f); e = f; } e.connect(g); g.connect(b); s.start(t); s.stop(t + (o.a || .003) + o.d + .05); return s; }
+
+  /* where a sound at x, z sits for the listener: how loud, which side, how much of its top is lost on the way, and echo */
+  S.ear = { x: 0, z: 0, yaw: 0 };
+  function at(x, z, reach) {
+    const e = S.ear, dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz) - e.yaw, near = Math.min(1, d / 6), back = Math.max(0, -Math.cos(a)) * near;
+    return { d, v: Math.pow(M.sat(1 - d / reach), 1.3) / (1 + d / 60) * (1 - .15 * back), pan: -Math.sin(a) * near * .85, cut: 15000 / (1 + Math.pow(d / 38, 1.3)) * (1 - .35 * back), echo: .22 + M.sat(d / 110) * .95 };
+  }
+  /* play a finished sound. o: when, v, pan, cut, echo, rate, bus */
+  function sound(b, t, o) {
+    const s = ac.createBufferSource(); s.buffer = b; if (o.rate) s.playbackRate.value = o.rate; let e = s;
+    if (o.cut && o.cut < 14000) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(300, o.cut); f.Q.value = .5; e.connect(f); e = f; }
+    const g = ac.createGain(); g.gain.value = o.v; e.connect(g); e = g; if (o.echo) { const w = ac.createGain(); w.gain.value = o.echo; g.connect(w); w.connect(wet); }
+    if (o.pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = M.clamp(o.pan, -1, 1); g.connect(p); e = p; } e.connect(o.bus || sfx); s.start(Math.max(t, ac.currentTime)); return s;
+  }
+
+  const play = f => (...a) => { if (S.on && ac.state === 'running') { try { f(ac.currentTime + .001, ...a); } catch (e) { if (S.debug) throw e; /* a sound never stops the game */ } } };
+  S.nodes = () => ({ ac, out, amb });
+
+  /* ---------- weapons ---------- */
+  S.draw = play((t, W) => { const b = bus(2.2), d = W.draw; for (let i = 0; i < 6; i++) noise(b, t + d * (i / 6) + r(0, .05), { f: r(500, 900) * (1 + i * .1), q: 9, v: .16, d: .05 }); noise(b, t, { f: 260, f2: 620, q: 4, v: .1, a: d * .5, d: d * .6 }); });
+  S.full = play(t => { const b = bus(.85); tone(b, t, { f: 1500, f2: 900, v: .12, d: .03 }); noise(b, t, { f: 2600, q: 3, v: .12, d: .03 }); });
+  S.relax = play(t => { noise(bus(1.4), t, { f: 620, f2: 240, q: 4, v: .16, d: .3 }); });
+  /* guns: the shot itself in three takes, and the parts of its action, made once and kept */
+  const kit = {};
+  S.gun = W => {
+    if (!W.load || !ac) return null; if (kit[W.id]) return kit[W.id]; const R = ac.sampleRate, k = Math.sqrt(3.5 / W.load[4]) * Math.pow(7.8 / W.load[3], .35), set = (l, n) => (l || []).map(([u, f], i) => [u, wrap(Y.piece(f, M.hash(W.id + n + i), R), R)]);
+    const load = W.act === 'lever' ? Y.LOAD.gate(Math.min(5, W.mag)) : W.act === 'pump' ? Y.LOAD.shells(W.mag) : W.act === 'hinge' ? Y.LOAD.hinge(W.mag) : W.clip ? Y.LOAD.mag() : Y.LOAD.top();
+    return kit[W.id] = { shot: [0, 1, 2].map(i => wrap(Y.shot(W, i, R), R)), act: set(Y.ACTION[W.act] && Y.ACTION[W.act](k), 'act'), load: set(load, 'load'), dry: wrap(Y.piece(Y.steel(1.3 * k, 1, .7), 5, R), R) };
+  };
+  S.arm = list => { if (S.on) list.forEach(W => S.gun(W)); };
+  /* how loud each one is beside the others, in dB: a .22 only snaps, an elephant gun fills the valley */
+  const punch = W => Math.pow(10, M.clamp((W.kind === 'shotgun' ? .3 : -1.2) + 7.5 * Math.log10(W.load[1] / 2.9), -4.5, 1.6) / 20);
+  let handling = [];
+  const hush = () => { handling.forEach(s => { try { s.stop(); } catch (e) { /* over already */ } }); handling = []; };
+  S.fire = play((t, W, mine, x, z, lv) => {
+    if (W.load) {
+      const K = S.gun(W), big = punch(W), b = K.shot[Math.random() * 3 | 0]; still = t + 3 + 6 * big;
+      if (mine) {
+        sound(b, t, { v: 1.02 * big * r(.95, 1.05), rate: r(.985, 1.015), echo: 2.3 });
+        /* your ears close for a moment after a big one */
+        amb.gain.cancelScheduledValues(t); amb.gain.setTargetAtTime(.5 * (1 - .8 * Math.min(1, big)), t, .012); amb.gain.setTargetAtTime(.5, t + .18 + .3 * big, .55);
+        hush(); const T = W.cycle * Q.quick(W, lv || 1); K.act.forEach(([u, q]) => handling.push(sound(q, t + T * (.2 + .8 * u), { v: .1 + .15 * big, rate: r(.97, 1.03), pan: .12, echo: .1 })));
+      } else { const p = at(x, z, 520); if (p.v > .004) sound(b, t + p.d / 343, { v: 1.3 * big * p.v, rate: r(.985, 1.015), pan: p.pan, cut: 11000 / (1 + p.d / 32), echo: 2 + p.d / 45 }); }
+      return;
+    }
+    const p = mine ? { v: 1, pan: 0, d: 0 } : at(x, z, 70); if (p.v < .01) return;
+    const b = bus(.8 * p.v, p.pan, .2), x1 = W.kind === 'crossbow', lo = x1 ? 118 : W.id === 'longbow' ? 96 : W.id === 'warbow' ? 84 : 128;
+    noise(b, t, { f: 3400, f2: 700, q: .8, v: .5, d: .13 }); tone(b, t, { w: 'triangle', f: lo * 1.5, f2: lo, ft: .05, v: .55, d: .2 }); tone(b, t, { w: 'sawtooth', f: lo * 3.02, f2: lo * 2.6, v: .13, d: .16, lp: 1300 }); if (x1) noise(b, t, { f: 1500, q: 2, v: .5, d: .035 }); if (W.shaft === 'storm') { tone(b, t, { f: 1800, f2: 420, v: .14, d: .5 }); noise(b, t, { type: 'highpass', f: 5200, v: .12, d: .5 }); }
+  });
+  S.reload = play((t, W, lv) => {
+    const d = W.reload * Q.quick(W, lv || 1); hush(); if (W.load) { S.gun(W).load.forEach(([u, q]) => handling.push(sound(q, t + d * u, { v: .25, rate: r(.96, 1.04), pan: .1, echo: .1 }))); return; }
+    const b = bus(2.6); for (let i = 0; i < 9; i++) noise(b, t + d * .15 + i * d * .06, { f: 1500 + i * 60, q: 8, v: .22, d: .025 }); noise(b, t + d * .8, { f: 900, q: 3, v: .4, d: .06 });
+  });
+  S.empty = play((t, W) => { if (W && W.load) { sound(S.gun(W).dry, t, { v: .4 }); return; } const b = bus(3); noise(b, t, { f: 2300, q: 6, v: .35, d: .025 }); });
+  S.swap = play(t => { hush(); const b = bus(1.5); noise(b, t, { f: 700, f2: 1500, q: 1.4, v: .25, a: .05, d: .16 }); });
+  S.impact = play((t0, kind, x, z, W) => {
+    const gun = W && W.load, p = at(x, z, gun ? 130 : 75); if (p.v < .02) return; const t = t0 + p.d / 343, b = bus((gun ? 1.25 : .9) * p.v, p.pan, .3);
+    if (kind === 'wood') { tone(b, t, { f: gun ? 330 : 410, f2: 190, v: .5, d: .07 }); noise(b, t, { f: gun ? 1700 : 1100, q: gun ? 1.2 : 3, v: gun ? .9 : .6, d: .05 }); if (gun) for (let i = 0; i < 3; i++) noise(b, t + r(.02, .09), { f: r(1800, 3600), q: 4, v: .25, d: .015 }); else tone(b, t + .01, { w: 'triangle', f: 72, v: .2, d: .28, vib: [34, 24] }); } else if (kind === 'rock') {
+      noise(b, t, { f: gun ? 3200 : 4200, q: gun ? .9 : 2, v: gun ? 1 : .5, d: .045 }); tone(b, t, { f: 2900, f2: 2100, v: gun ? .1 : .22, d: .18 });
+      /* now and then a bullet glances off and whines away, tumbling */
+      if (gun && Math.random() < .45) { const f = r(1500, 2600), d = r(.35, .7); tone(b, t + .012, { w: 'triangle', f, f2: f * .42, v: .3, a: .01, d, vib: [r(26, 48), f * .05] }); noise(b, t + .012, { f, f2: f * .42, q: 14, v: .5, a: .01, d }); }
+    } else if (kind === 'water') { noise(b, t, { f: 900, f2: 2600, q: 1.2, v: gun ? .9 : .5, d: .25 }); tone(b, t, { f: 320, f2: 780, v: .15, d: .1 }); } else { tone(b, t, { f: 120, f2: 60, v: .5, d: .09 }); noise(b, t, { type: 'lowpass', f: gun ? 1500 : 900, f2: 260, v: gun ? .8 : .55, d: gun ? .16 : .12 }); }
+  });
+  S.strike = play((t, res, kill, x, z) => {
+    const p = at(x, z, 170), b = bus(.6 * Math.max(.25, p.v), p.pan * .6, .08); tone(b, t, { f: 170, f2: 62, v: .8, d: .1 }); noise(b, t, { type: 'lowpass', f: 1300, f2: 300, v: .7, d: .09 });
+    const u = bus(.34, 0, .12), k = t + .03; if (res.crit) { [523, 784, 1047].forEach((f, i) => { tone(u, k + i * .045, { w: 'triangle', f, v: .4, d: .34 }); tone(u, k + i * .045, { f: f * 2.01, v: .13, d: .5 }); }); } else if (res.vital) { [523, 659].forEach((f, i) => tone(u, k + i * .05, { w: 'triangle', f, v: .32, d: .24 })); } else tone(u, k, { w: 'triangle', f: 392, v: .26, d: .12 });
+    if (kill) { const c = k + .16; [392, 523, 659, 784].forEach((f, i) => tone(u, c + i * .055, { w: 'triangle', f, v: .3, d: .42 })); }
+  });
+  S.pickup = play(t => { const b = bus(1.2); noise(b, t, { f: 1500, f2: 2600, q: 3, v: .3, d: .07 }); tone(b, t + .02, { f: 880, v: .1, d: .08 }); });
+
+  /* ---------- hunter ---------- */
+  S.step = play((t, surf, v, crouch) => { const b = bus((crouch ? .2 : v > 4 ? .72 : .44) * r(.8, 1.15), r(-.12, .12)), f = { grass: [620, 1.1], snow: [2300, 1.6], sand: [1050, .9], water: [780, .8], ice: [3100, 3] }[surf] || [700, 1]; noise(b, t, { f: f[0] * r(.85, 1.15), q: f[1], v: .8, a: .008, d: surf === 'water' ? .22 : .09, pink: surf !== 'snow' }); if (surf === 'snow') noise(b, t + .03, { f: 3400, q: 2.5, v: .35, d: .05 }); tone(b, t, { f: 92, f2: 55, v: .38, d: .06 }); });
+  /* pushing through leaves, or knocking into a cactus */
+  S.brush = play((t, hard, v) => {
+    const k = Math.min(1, .35 + v * .14), b = bus(k * r(.8, 1.1), r(-.25, .25), .08);
+    if (hard) { tone(b, t, { f: 170, f2: 92, v: .5, d: .07 }); noise(b, t, { f: 760, q: 1.1, v: .7, d: .07 }); for (let i = 0; i < 4; i++) noise(b, t + .02 + i * r(.02, .04), { f: r(2600, 4600), q: 3, v: .22, d: .03 }); return; }
+    for (let i = 0; i < 5; i++) noise(b, t + i * r(.045, .08), { f: r(2100, 3400), f2: r(3600, 5600), q: .9, v: r(.2, .4), a: .02, d: r(.06, .14) }); noise(b, t, { f: 900, f2: 1500, q: .8, v: .28, a: .03, d: .3, pink: true }); for (let i = 0; i < 3; i++) if (Math.random() < .6) noise(b, t + r(.03, .28), { f: r(1500, 2600), q: 5, v: .35, d: .012 });
+  });
+  S.hurt = play(t => { const b = bus(.8); tone(b, t, { f: 130, f2: 44, v: .95, d: .2 }); noise(b, t, { type: 'lowpass', f: 1100, f2: 200, v: .7, d: .2 }); });
+  S.down = play(t => { const b = bus(.6, 0, .4); tone(b, t, { w: 'triangle', f: 220, f2: 62, v: .6, d: 1.1 }); });
+
+  /* ---------- animals ----------
+     calls: idle, alert, alarm, flush, charge, lunge, hurt. The animals of a place are made in small steps when you arrive,
+     several takes of each, so that no two calls in a row are the same */
+  let bank = {}, queue = [], making = 0, alarms = [], calling = [], still = 0;
+  const key = (set, id, name) => set + id + name;
+  const make = (set, id, name, want) => { const k = key(set, id, name), c = set === 'air' ? Y.AIR[id] : Y.CALLS[id] && Y.CALLS[id][name]; if (!c) return null; const l = bank[k] || (bank[k] = []), n = want || Math.max(1, l.length); while (l.length < n) l.push(wrap(Y.make(set, id, name, l.length), Y.rate)); return l; };
+  const stock = () => { clearTimeout(making); const t0 = performance.now(); while (queue.length && performance.now() - t0 < 7) { const q = queue.shift(); try { make(...q); } catch (e) { if (S.debug) throw e; } } if (queue.length) making = setTimeout(stock, 24); };
+  S.stock = (kinds, air) => { bank = {}; queue = []; const add = (set, id, name, n) => { for (let i = 1; i <= n; i++) queue.push([set, id, name, i]); }; for (const k of kinds) for (const c in Y.CALLS[k] || {}) add('call', k, c, Y.CALLS[k][c].n); for (const a of air) add('air', a, '', Y.AIR[a].n); stock(); };
+  S.can = (kind, call) => !!(Y.CALLS[kind] && Y.CALLS[kind][call]);
+  /* a: the animal, or {kind: {id}, x, z}. Big ones sound a little deeper than small ones of their kind, and each keeps its own pitch */
+  S.voice = play((t, a, call, wait) => {
+    const id = a.kind.id, c = Y.CALLS[id] && Y.CALLS[id][call]; if (!c) return; const p = at(a.x, a.z, c.reach); calling = calling.filter(x => x > t); if (p.v < .012 || calling.length > 8) return;
+    /* a whole herd does not blow at the same instant */
+    if (call === 'alarm') { alarms = alarms.filter(x => t - x < 1.1); if (alarms.length > 1) return; alarms.push(t); }
+    const l = make('call', id, call), b = l[Math.random() * l.length | 0]; calling.push(t + b.duration); sound(b, t + (wait || 0) + Math.min(.35, p.d / 343), { v: 1.1 * p.v, pan: p.pan, cut: p.cut, echo: p.echo * (c.echo || 1), rate: (1 + ((a.seed || 4.5) / 9 - .5) * .09) / Math.pow(a.k || 1, 1.2) * r(.985, 1.015) });
+  });
+  /* something alive out of sight, near or far. After a shot the woods hold their breath for a while */
+  const wild = (set, id, name, v, near, far) => { if (ac.currentTime < still) return; const l = make(set, id, name); if (!l) return; const d = r(near || 25, far || 110), a = r(0, 6.28), p = at(S.ear.x + Math.sin(a) * d, S.ear.z + Math.cos(a) * d, 400); sound(l[Math.random() * l.length | 0], ac.currentTime + .02, { v: v * p.v, pan: p.pan, cut: p.cut, echo: p.echo * 1.3, rate: r(.96, 1.04), bus: amb }); };
+  /* hooves and paws: heavier animals land deeper, and each ground answers in its own way */
+  S.hooves = play((t, x, z, v, mass, surf) => { const p = at(x, z, 48); if (p.v < .04) return; const h = M.clamp(mass || 1, .5, 2.6), b = bus(1.05 * p.v * Math.min(1.5, .7 + h * .3), p.pan, .15), f = 118 / Math.pow(h, .45), G = { grass: [620, 1.1, .4], snow: [1900, 1.4, .5], sand: [900, .9, .45], water: [1300, .8, .8], ice: [2500, 2, .5] }[surf] || [700, 1, .4]; for (const k of [0, r(.055, .085)]) { tone(b, t + k, { f: f * r(.92, 1.08), f2: f * .5, v: .62, d: .045 + h * .012 }); noise(b, t + k, { f: G[0] * r(.85, 1.15), q: G[1], v: G[2], d: surf === 'water' ? .14 : .05, pink: surf !== 'snow' }); } });
+  S.fall = play((t, x, z, mass, surf) => { const p = at(x, z, 90); if (p.v < .03) return; const h = M.clamp(mass || 1, .2, 3), b = bus(1.2 * p.v * Math.min(1.6, h), p.pan, .2), f = 84 / Math.pow(h, .4); tone(b, t, { f, f2: f * .45, v: .9, d: .09 + .05 * h }); noise(b, t, { type: 'lowpass', f: 700, f2: 180, v: .7, d: .16 + .05 * h }); noise(b, t + .03, { f: surf === 'snow' ? 2100 : surf === 'water' ? 1500 : 1100, q: .8, v: .4, a: .02, d: surf === 'water' ? .5 : .2, pink: true }); if (h > .8) tone(b, t + .13, { f: f * .9, f2: f * .5, v: .4, d: .08 }); });
+
+  /* ---------- menus ---------- */
+  S.click = play(t => { const b = bus(.26); tone(b, t, { f: 640, f2: 410, v: .5, d: .035 }); noise(b, t, { f: 1700, q: 2, v: .35, d: .02 }); });
+  S.nope = play(t => { const b = bus(.3); tone(b, t, { w: 'triangle', f: 208, v: .4, d: .09 }); tone(b, t + .1, { w: 'triangle', f: 165, v: .4, d: .14 }); });
+  S.coin = play((t, n) => { const b = bus(.42, 0, .06); for (let i = 0; i < Math.min(6, n || 2); i++) { const k = t + i * .055; tone(b, k, { f: 1760 * r(.97, 1.04), v: .32, d: .12 }); tone(b, k + .02, { f: 2640 * r(.98, 1.03), v: .22, d: .2 }); } });
+  S.shake = play(t => { const b = bus(.45); for (let i = 0; i < 5; i++) { noise(b, t + i * .085, { f: r(300, 520), q: 2.4, v: .55, d: .05 }); tone(b, t + i * .085, { f: 105, f2: 72, v: .3, d: .05 }); } });
+  S.open = play((t, rank) => { const b = bus(.5, 0, .4); noise(b, t, { f: 320, f2: 720, q: 6, v: .4, a: .05, d: .36 }); tone(b, t + .18, { f: 86, f2: 46, v: .6, d: .3 }); noise(b, t + .16, { type: 'highpass', f: 3200, v: .15, a: .22, d: 1.1 }); const c = [[392, 523, 659], [440, 554, 659, 880], [466, 587, 698, 932, 1175], [523, 659, 784, 1047, 1319, 1568]][rank || 0]; c.forEach((f, i) => { tone(b, t + .2 + i * .075, { w: 'triangle', f, v: .26, d: .9 }); }); });
+  S.flip = play((t, rank) => { const b = bus(.4, 0, .25); noise(b, t, { f: 900, f2: 3200, q: 1, v: .45, a: .02, d: .11 }); const c = [[587], [659, 880], [698, 932, 1175], [784, 1047, 1319, 1568, 2093]][rank || 0]; c.forEach((f, i) => { tone(b, t + .09 + i * .06, { w: 'triangle', f, v: .3, d: .35 + rank * .2 }); if (rank > 1) tone(b, t + .09 + i * .06, { f: f * 2, v: .1, d: .7 }); }); });
+  S.level = play(t => { const b = bus(.42, 0, .35); [392, 494, 587, 784, 988].forEach((f, i) => { tone(b, t + i * .085, { w: 'triangle', f, v: .36, d: .5 }); tone(b, t + i * .085, { w: 'sawtooth', f: f / 2, v: .07, d: .4, lp: 1200 }); }); });
+  S.fanfare = play(t => { const b = bus(.42, 0, .45); [[0, 392], [.14, 523], [.28, 659], [.42, 784], [.72, 659], [.86, 1047]].forEach(([k, f]) => { tone(b, t + k, { w: 'sawtooth', f, v: .2, a: .02, d: k > .8 ? 1.3 : .28, lp: 2100 }); tone(b, t + k, { w: 'triangle', f: f / 2, v: .25, a: .02, d: k > .8 ? 1.3 : .28 }); }); });
+  S.tick = play((t, last) => { tone(bus(.3), t, { w: 'triangle', f: last ? 1047 : 698, v: .45, d: last ? .4 : .09 }); });
+  S.horn = play(t => { const b = bus(.5, 0, .6); [[0, 196, .5], [.42, 294, 1.3]].forEach(([k, f, d]) => { tone(b, t + k, { w: 'sawtooth', f, v: .34, a: .07, d, lp: 900 }); tone(b, t + k, { w: 'sawtooth', f: f * 1.004, v: .22, a: .07, d, lp: 1300 }); }); });
+  S.rare = play(t => { const b = bus(.34, 0, .5); [440, 659, 587, 880].forEach((f, i) => tone(b, t + i * .15, { w: 'triangle', f, v: .36, a: .01, d: .7 })); });
+  S.pingS = play(t => { const b = bus(.3, 0, .3); [988, 1319].forEach((f, i) => tone(b, t + i * .09, { f, v: .4, d: .4 })); });
+
+  /* ---------- air, birds, insects, music ---------- */
+  function loop(src, o) { const s = ac.createBufferSource(); s.buffer = src; s.loop = true; const f = ac.createBiquadFilter(); f.type = o.type || 'lowpass'; f.frequency.value = o.f; f.Q.value = o.q || .6; const g = ac.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(o.v, ac.currentTime, 1.4); const l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = o.rate || .09; lg.gain.value = o.v * (o.depth || .5); l.connect(lg); lg.connect(g.gain); const l2 = ac.createOscillator(), l2g = ac.createGain(); l2.frequency.value = (o.rate || .09) * .63; l2g.gain.value = o.f * .35; l2.connect(l2g); l2g.connect(f.frequency); s.connect(f); f.connect(g); g.connect(amb); s.start(0, Math.random() * 2); l.start(); l2.start(); ambNodes.push({ g, all: [s, l, l2] }); }
+  function every(a, b, fn) { let id; const go = () => { id.t = setTimeout(() => { if (S.on && ac.state === 'running' && !document.hidden) { try { fn(ac.currentTime + .02); } catch (e) { /* skip */ } } go(); }, r(a, b) * 1000); }; id = {}; go(); timers.push(id); }
+  const chirp = (t, lo, hi, n, v) => { if (t < still) return; const b = bus(v * r(.4, 1), r(-.9, .9), .5, amb), f = r(lo, hi); for (let i = 0; i < n; i++) tone(b, t + i * r(.09, .13), { f: f * r(.92, 1.1), f2: f * r(.8, 1.3), v: .5, a: .01, d: .07 }); };
+  const LIFE = { camp: ['loon', 'geese', 'owl'], forest: ['chickadee', 'dee', 'crow', 'jay', 'drum', 'dove'], canyon: ['hawk', 'wren', 'rattle', 'raven'], swamp: ['bullfrog', 'treefrog', 'peeper', 'owl', 'splash'], peak: ['raven', 'dee'] };
+  S.scene = id => {
+    if (id === place) return; place = id; if (!S.on) return; const T = HM.TOURS.find(x => x.id === id);
+    timers.forEach(x => clearTimeout(x.t)); timers = []; const old = ambNodes; ambNodes = []; old.forEach(n => { n.g.gain.cancelScheduledValues(ac.currentTime); n.g.gain.setTargetAtTime(0, ac.currentTime, .5); setTimeout(() => n.all.forEach(x => { try { x.stop(); } catch (e) { /* done */ } }), 2600); });
+    land(id); S.stock(T ? HM.KINDS.filter(k => k.tour === T.n - 1).map(k => k.id) : ['elk', 'wolf', 'coyote', 'duck'], LIFE[id] || []);
+    const air = (a, b, name, v, near, far) => every(a, b, () => wild('air', name, '', v, near, far));
+    if (id === 'camp') { loop(pink, { f: 420, v: .09 }); loop(white, { type: 'bandpass', f: 900, q: .5, v: .012, rate: .3 }); every(.05, .3, t => { const b = bus(.16, r(-.25, .25), 0, amb); noise(b, t, { f: r(1200, 3800), q: 3, v: .8, d: r(.008, .03) }); }); every(5, 12, t => chirp(t, 2100, 3600, 3 + Math.random() * 3 | 0, .05)); air(22, 48, 'loon', .8, 60, 130); air(34, 80, 'owl', .5, 70, 140); every(17, 40, () => { const u = Math.random(); wild('call', u < .45 ? 'elk' : u < .8 ? 'wolf' : 'coyote', 'idle', .8, 130, 230); }); every(3, 6, () => { if (HM.view && HM.view.t % 46 < 24) wild('air', 'geese', '', .5, 70, 110); }); tune(); } else if (id === 'forest') { loop(pink, { f: 480, v: .1 }); loop(white, { type: 'bandpass', f: 3000, q: .4, v: .014, rate: .16, depth: .8 }); every(2, 6, t => chirp(t, 2300, 4600, 2 + Math.random() * 5 | 0, .08)); air(7, 18, 'chickadee', .55); air(12, 30, 'dee', .4, 20, 70); air(16, 40, 'crow', .7, 60, 150); air(24, 60, 'jay', .5, 40, 100); air(14, 34, 'drum', .6, 40, 120); air(18, 44, 'dove', .6, 30, 90); } else if (id === 'canyon') { loop(pink, { f: 360, v: .12, rate: .07, depth: .7 }); loop(white, { type: 'bandpass', f: 1500, q: 1.6, v: .016, rate: .05, depth: .9 }); air(16, 40, 'hawk', .7, 70, 170); air(12, 32, 'wren', .55, 30, 110); air(30, 80, 'raven', .5, 60, 140); air(40, 100, 'rattle', .16, 20, 40); every(2, 6, t => { const b = bus(.03, r(-.9, .9), 0, amb); for (let i = 0; i < 16; i++) noise(b, t + i * .032, { f: 6200, q: 6, v: .6, d: .014 }); }); } else if (id === 'swamp') { loop(pink, { f: 260, v: .12 }); loop(white, { type: 'bandpass', f: 4700, q: 9, v: .03, rate: 7, depth: .95 }); loop(white, { type: 'bandpass', f: 5600, q: 12, v: .02, rate: 11, depth: .95 }); air(4, 11, 'bullfrog', .8, 20, 80); air(2.5, 7, 'treefrog', .3, 20, 80); air(4, 12, 'peeper', .22, 20, 90); air(22, 55, 'owl', .7, 50, 130); air(7, 18, 'splash', .4, 15, 50); } else if (id === 'peak') { loop(pink, { f: 540, v: .14, rate: .08, depth: .75 }); loop(white, { type: 'bandpass', f: 820, q: 5, v: .035, rate: .045, depth: .95 }); air(14, 36, 'raven', .7, 60, 160); air(22, 50, 'dee', .35, 25, 80); every(30, 70, () => wild('call', 'wolf', 'idle', .7, 170, 240)); }
+  };
+  /* a slow plucked tune by the fire */
+  function tune() {
+    const pl = {}; const pluck = f => { if (pl[f]) return pl[f]; const n = ac.sampleRate * 2.4 | 0, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0), N = Math.round(ac.sampleRate / f), q = new Float32Array(N); for (let i = 0; i < N; i++) q[i] = Math.random() * 2 - 1; for (let k = 0; k < 2; k++) for (let i = 0; i < N; i++) q[i] = (q[i] + q[(i + 1) % N]) / 2; let j = 0; for (let i = 0; i < n; i++) { const k = (j + 1) % N; d[i] = q[j]; q[j] = (q[j] * .5 + q[k] * .5) * .9965; j = k; } return pl[f] = b; };
+    const note = (f, t, v, pan) => { const s = ac.createBufferSource(); s.buffer = pluck(f); const b = bus(v, pan, .3, mus); s.connect(b); s.start(t); };
+    const G3 = 196, sc = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2, 9 / 4, 5 / 2, 3], ch = [[1, 3 / 2, 2], [5 / 6, 5 / 4, 5 / 3], [2 / 3, 1, 4 / 3], [3 / 4, 9 / 8, 3 / 2]]; let bar = 0, last = 4;
+    const go = () => { const id = { t: 0 }; timers.push(id); const step = () => { if (S.on && ac.state === 'running' && !document.hidden && S.music > .01) { const t = ac.currentTime + .05, c = ch[bar % 4], q = .43; note(G3 * c[0] / 2, t, .55, -.15); [1, 2, 1].forEach((k, i) => note(G3 * c[k] / 1, t + q * (i * 2 + 1), .26, .1)); if (bar % 8 > 1) for (let i = 0; i < 4; i++) if (Math.random() < .62) { last = M.clamp(last + Math.round(r(-2.4, 2.4)), 0, sc.length - 1); note(G3 * sc[last], t + q * i * 2 + (Math.random() < .25 ? q : 0), .36, .22); } bar++; } id.t = setTimeout(step, 3440); }; step(); };
+    go();
+  }
+  S.stop = () => { if (ac && ac.state === 'running') ac.suspend(); };
+})(typeof window !== 'undefined' ? window : globalThis);

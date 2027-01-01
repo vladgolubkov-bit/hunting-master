@@ -1,0 +1,132 @@
+/* Hunting Master: starts everything, runs the frame loop, and moves between camp and hunts. */
+(function (root) {
+  'use strict';
+  const HM = root.HM, M = HM.M, Q = HM.rules, V = HM.view, R = HM.R, UI = HM.ui, S = HM.audio, PT = HM.party, I = HM.input, HD = HM.hud;
+  const A = HM.app = { beat: 0, beat0: 0, looked: false, plain: false, mode: 'boot', touch: false, chest: null, hunt: null, paused: false };
+  const tweens = []; let campWorld, camp, netReady, last = 0, slow = 0, frames = 0, sum = 0, hurt = 0, dim = 0;
+  A.tween = (sec, fn, done) => { tweens.push({ t: 0, sec, fn, done }); };
+
+  /* ---------- quality ---------- */
+  const coarse = () => root.matchMedia && root.matchMedia('(pointer: coarse)').matches;
+  /* iPhones and iPads report fewer cores than they have, so they are judged by name. pace() still steps down if one struggles */
+  const apple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const autoTier = () => { if (A.plain) return 'low'; const c = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4; return coarse() ? (apple() || (c >= 6 && mem >= 4) ? 'medium' : 'low') : c >= 6 ? 'high' : 'medium'; };
+  A.applySettings = again => { const s = HM.save.p.set; S.setVol(s.vol); S.setMusic(s.music); if (again || !A.tiered) { A.tiered = true; const t = s.quality === 'auto' ? autoTier() : s.quality; R.scale = 1; if (R.tier !== t) R.setTier(t); frames = sum = slow = was = 0; tried = ''; A.capped = false; } };
+  /* On Auto, a slow device gives up pixels first and then detail for a steady frame rate. A step that does not
+     help is taken back, because a phone in low-power mode is held at 30 frames a second whatever it draws */
+  let was = 0, tried = '', best = null;
+  function pace(ms) {
+    if (!HM.save.p || HM.save.p.set.quality !== 'auto' || document.hidden || ms > 250 || A.capped) return; sum += ms; if (++frames < 80) return; const av = sum / frames; frames = sum = 0;
+    if (av <= 23) { slow = was = 0; tried = ''; if (av < 13 && R.scale < 1) R.scale = Math.min(1, R.scale + .07); return; }
+    if (was) {
+      const helped = av < was * .93; was = 0;
+      if (!helped) { R.scale = best.scale; if (R.tier !== best.tier) R.setTier(best.tier); if (tried === 'detail' || R.tier === 'low') { A.capped = true; return; } tried = 'pixels'; }
+    }
+    if (++slow < 2) return; slow = 0; best = { tier: R.tier, scale: R.scale }; was = av;
+    if (tried !== 'pixels' && R.scale > .62) R.scale = Math.max(.6, R.scale - .13); else if (R.tier !== 'low') { tried = 'detail'; R.setTier(R.tier === 'high' ? 'medium' : 'low'); } else was = 0;
+  }
+
+  /* ---------- signing in ---------- */
+  A.signIn = async user => { await netReady; const r = await HM.save.open(user); A.tiered = false; A.applySettings(); if (HM.save.where === 'device' && HM.net.kind !== 'local') UI.toast('Could not reach saved profiles. Playing from this device for now.', 5000); if (!r.fresh) HM.save.touch(); return r; };
+  A.signOut = async () => { await HM.save.flush(); await PT.leave(); HM.save.close(); A.inParty = false; UI.closeSheet(); ['panel', 'nav', 'top'].forEach(UI.drop); UI.panel = ''; A.mode = 'login'; UI.login(); };
+  const hashCode = () => { const m = /party-([a-z]{4})/i.exec(root.location.hash || ''); return m ? m[1] : ''; };
+  A.toCamp = async () => {
+    A.mode = 'camp'; A.chest = null; if (V.at !== 'camp') { V.world(campWorld); V.at = 'camp'; } S.scene('camp'); UI.camp();
+    if (!A.inParty) { A.inParty = true; const c = hashCode(); await A.enterParty(c, true); if (HM.save.p.stats.hunts === 0 && HM.save.p.stats.chests === 0) UI.toast(`You start with ${HM.START_GOLD} gold. That buys your first chest.`, 5200); } else { PT.st = 'camp'; PT.w = HM.save.p.slots[0]; PT.share(); PT.advert(); UI.refresh(); }
+  };
+  A.enterParty = async (code, first) => { const want = PT.cleanCode(code), own = want && want === HM.store.get('party'), r = await PT.enter(code); if (r === 'full') { UI.toast('That party already has four hunters.'); await PT.enter(''); } else if (want && r === 'ok') { const l = PT.list(); if (l.length > 1) UI.toast(`You joined ${l[0].name}'s party`); else if (!own) UI.toast('Nobody is in that party right now. You are leading it.'); } if (!first && !want) UI.toast('You are in a party of your own.'); HM.net.link(PT.code); if (A.mode === 'camp') { UI.camp(); if (UI.panel === 'party') UI.open('party', true); } };
+
+  /* ---------- hunts ---------- */
+  const frame2 = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
+  A.startHunt = ix => { if (A.mode !== 'camp' || !PT.leads() || PT.running() || HM.save.p.open <= ix) return; A.launch(ix, Math.floor(Math.random() * 1e9), 'h' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), false); };
+  A.joinHunt = () => { const r = PT.running(); if (!r || A.mode !== 'camp') { UI.toast('That hunt is over.'); return; } A.launch(r.ix, +r.seed || 1, r.id, true); };
+  A.launch = async (ix, seed, id, join) => {
+    A.mode = 'load'; UI.close(); ['panel', 'nav', 'top', 'open'].forEach(UI.drop); if (!A.touch) I.lock(); const T = HM.TOURS[ix]; S.wake(); S.horn(); UI.loading(T.name, T.place, T.story); await frame2();
+    const p = HM.save.p, w = A.worlds[T.id] || (A.worlds[T.id] = new HM.World(T.id)); V.world(w); V.at = T.id;
+    const mates = PT.list().length - 1, h = new HM.Hunt({ tour: T, ix, world: w, seed: (seed ^ (join ? Date.now() : 0)) >>> 0, host: !join, meId: PT.id(), size: 1, spot: join ? 1 + mates % 3 : 0, loadout: p.slots.map(s => s && { id: s, lv: p.level[s] || 1 }) });
+    A.hunt = h; V.flag = null; h.stat.party = 1; V.watch(h); wire(h); PT.begun(h, ix, seed, id, join); PT.advert(); S.scene(T.id); S.arm(h.me.guns.map(g => g.w)); I.reset(); A.paused = false; hurt = 0; HD.show(h, A.touch); A.mode = 'hunt'; last = 0; R.scale = Math.min(R.scale, 1);
+    V.huntFrame(h, .016, h.others, {}); UI.loaded(); HD.say(`${T.name}. Main target: ${T.main.toLowerCase()}.`, 3200);
+    if (p.stats.hunts === 0) { const t = A.touch; [t ? 'Left thumb walks. Right thumb looks around.' : 'W A S D to walk, mouse to look, C to crouch.', t ? 'Hold the crosshair button to draw, slide to aim, let go to shoot.' : 'Hold the left mouse button to draw. Let go to shoot.', t ? 'To keep the arrow, slide to the small button in the bottom right corner and let go.' : 'The right mouse button puts a drawn arrow back.', 'Arrows drop. The farther the animal, the higher you aim.', 'Crouch to get closer. Animals see and hear you less.', 'Aim just behind the front leg. That is the heart.', t ? 'The map button shows where you are. Tap the map to mark a spot.' : 'M opens the map. F marks the spot you aim at.'].forEach(m => HD.say(m, 5200)); }
+    if (!p.seen.gun && h.me.guns.some(g => g.w.kind !== 'bow')) { p.seen.gun = 1; HM.save.touch(); HD.say(A.touch ? 'Guns and crossbows work like a bow. Hold the crosshair button to look down the sights, let go to shoot.' : 'Guns and crossbows work like a bow. Hold the left mouse button to look down the sights, let go to shoot.', 6000); }
+  };
+  const DIR = ['north', 'northwest', 'west', 'southwest', 'south', 'southeast', 'east', 'northeast'];
+  const where = (h, x, z) => DIR[((Math.round(Math.atan2(x - h.me.x, z - h.me.z) / (Math.PI / 4)) % 8) + 8) % 8].replace('west', 'WEST').replace('east', 'west').replace('WEST', 'east');
+  /* how heavy an animal is beside a deer */
+  const heft = a => Math.cbrt(a.kind.hp / 105);
+  /* sounds and messages for what happens in the hunt */
+  function wire(h) {
+    const e = h.ev, me = h.me;
+    e.on('draw', g => S.draw(g.w)); e.on('full', () => S.full()); e.on('relax', () => S.relax()); e.on('reload', g => S.reload(g.w, g.lv)); e.on('empty', () => { S.empty(h.gun.w); HD.say(h.gun.w.kind === 'bow' ? 'Out of arrows. Walk over the glowing ones to pick them up.' : 'Out of ammo.', 2600); }); e.on('swap', () => S.swap()); e.on('pickup', () => S.pickup());
+    e.on('fire', o => { S.fire(o.W, o.mine, o.x, o.z, o.g ? o.g.lv : 1); }); e.on('impact', o => S.impact(o.kind, o.x, o.z, o.W)); e.on('step', s => S.step(s.surf, s.v, s.c));
+    e.on('brush', o => { S.brush(o.hard, o.v); const s = HM.save.p.seen; if (o.run && !s.brush) { s.brush = 1; HM.save.touch(); HD.say('Bushes and cacti slow you down. Go around them to keep your speed.', 4600); } });
+    e.on('strike', o => { S.strike(o.res, o.kill, o.h.x, o.h.z); HD.hit(o.res.crit ? '#ffc64d' : o.res.vital ? '#9be7ff' : '#ffffff'); HD.pop(o.res.name, o.res.crit ? 'big' : o.res.vital ? 'mid' : '', `+${HM.fmt(o.pts)}${o.kill ? (o.clean ? ', one shot' : '') : o.res.vital ? ', it is badly hurt' : ''}`); HD.report(o); });
+    e.on('bled', o => { HD.pop(`${o.a.kind.name} went down`, 'mid', `+${HM.fmt(o.pts)}`); S.strike({ vital: true }, true, me.x, me.z); });
+    e.on('kill', o => { const l = PT.list().find(q => q.me); if (PT.mates().length) HD.feed('You', l ? l.color : '#ff6a1a', `took a ${o.a.kind.name.toLowerCase()}, ${Math.round(o.dist)} m`); if (o.a.kind.role === 'rare' || o.a.kind.role === 'legend') { S.rare(); HD.say(`${o.a.kind.name} taken. That is a rare one.`, 3600, true); } });
+    /* every animal calls the way its kind does: at ease, on seeing you, on running, on charging and when it is hit */
+    e.on('voice', a => { const id = a.kind.id; if (!S.can(id, 'idle')) return; S.voice(a, id === 'buck' && Math.random() < .25 ? 'wheeze' : 'idle'); if (M.dist2(a.x, a.z, me.x, me.z) < 19000 && a.kind.role !== 'critter') HD.mark(a.x, a.z, '#ffe9a8', 3.4); });
+    e.on('alert', a => { if (Math.random() < .6) S.voice(a, 'alert'); });
+    e.on('react', a => { const id = a.kind.id; if (a.state === 'fly') S.voice(a, 'flush'); else if (a.state === 'charge') { S.voice(a, S.can(id, 'charge') ? 'charge' : 'alarm'); if (M.dist2(a.x, a.z, me.x, me.z) < 2500) HD.say(`${a.kind.name} is charging`, 1800, true); } else if (!a.hurt && Math.random() < .75) S.voice(a, 'alarm', Math.random() * .2); });
+    e.on('strike', o => { if (!o.kill && o.a.state !== 'charge') S.voice(o.a, 'hurt', .09); }); e.on('lunge', a => S.voice(a, 'lunge'));
+    e.on('fall', a => setTimeout(() => { if (A.hunt === h) S.fall(a.x, a.z, heft(a), h.w.surface(a.x, a.z)); }, a.alt > 1 ? 900 : 430));
+    e.on('rare', a => { S.rare(); HD.say(`${a.kind.name} spotted to the ${where(h, a.x, a.z)}`, 4600, true); HD.mark(a.x, a.z, a.kind.role === 'legend' ? '#ffb629' : '#4fa9ea', 16, true); });
+    e.on('hurt', o => { hurt = 1; S.hurt(); }); e.on('down', o => { S.down(); HD.say(`Knocked out${o.loss ? `. You lose ${HM.fmt(o.loss)} points` : ''}. Waking up at the trailhead.`, 4600, true); }); e.on('up', () => HD.say('Back on your feet.', 1800));
+    e.on('edge', () => HD.say('This is the edge of the hunting ground.', 2400)); e.on('over', () => { S.horn(); setTimeout(() => { if (A.hunt === h) A.endHunt(false); }, 1500); });
+  }
+  A.pause = () => { if (A.mode !== 'hunt' || A.paused) return; A.paused = true; I.drop(); I.keys = {}; I.unlock(); UI.pause(PT.mates().length > 0); };
+  A.resume = () => { A.paused = false; last = 0; I.drop(); if (!A.touch) I.lock(); };
+  A.endHunt = () => {
+    const h = A.hunt; if (!h || A.mode !== 'hunt') return; h.over = true; I.unlock(); A.mode = 'results'; A.paused = false; UI.closeSheet();
+    const l = PT.list(), me = l.find(q => q.me), rows = [{ name: PT.name, color: me ? me.color : '#ff6a1a', score: h.stat.score }].concat(Object.values(h.others).map(o => ({ name: o.name, color: o.color, score: o.score }))).sort((a, b) => b.score - a.score);
+    const pay = Q.bank(HM.save.p, h.ix, h.stat); HM.save.touch(); PT.ended(); HD.hide(); A.hunt = null; V.world(campWorld); V.at = 'camp'; S.scene('camp'); UI.results(h.tour, h.stat, pay, rows);
+  };
+
+  /* ---------- party news ---------- */
+  function party() {
+    let seen = '', names = {};
+    PT.ev.on('peers', () => {
+      const l = PT.list(), now = {}; l.forEach(q => { if (!q.me) now[q.id] = q.name; }); for (const id in now) if (!names[id] && !PT.moving && A.mode !== 'load' && HM.save.p) { if (A.mode === 'camp') { UI.toast(`${now[id]} joined the party`); S.pingS(); } } names = now;
+      const r = PT.running(); if (r && r.id !== seen && A.mode === 'camp') { seen = r.id; const who = l.find(q => q.s && q.s.H && q.s.H.id === r.id), fresh = r.left > HM.TOURS[r.ix].time - 12; S.horn(); UI.toast(`${who ? who.name : 'Your party'} is hunting in ${HM.TOURS[r.ix].name}`); if (fresh) setTimeout(() => { if (A.mode === 'camp' && !UI.panel && !A.chest && !UI.sheet && PT.running()) A.joinHunt(); }, 2600); }
+      const key = l.map(q => q.id + q.name + q.st + q.w).join() + (r ? r.id : ''); if (key !== A.pkey) { A.pkey = key; UI.refresh(); }
+    });
+    PT.ev.on('open', () => { const k = PT.open.map(o => o.code + o.c + o.st).join(); if (k !== A.okey) { A.okey = k; UI.refresh(); } });
+    PT.ev.on('lost', () => { UI.toast('Lost touch with the party. Your hunt goes on alone.'); }); PT.ev.on('left', o => { if (A.mode === 'hunt') HD.feed(o.name || 'A hunter', o.color || '#fff', 'left the hunt'); });
+    PT.ev.on('kill', o => { const q = PT.list().find(x => x.id === o.id); if (A.mode === 'hunt') HD.feed(o.name, q ? q.color : '#fff', `took a ${o.kind.name.toLowerCase()}${o.shot ? ', ' + o.shot.toLowerCase() : ''}, ${Math.round(o.dist)} m`); });
+    PT.ev.on('hit', o => { const a = o.a; if (a.state !== 'dead' && a.state !== 'charge') S.voice(a, 'hurt', .09); V.puff('fur', a.x, a.y + a.m.top * a.m.s * .6, a.z, { c: [.5, .4, .3], k: .9 }); }); PT.ev.on('ping', o => { const q = PT.list().find(x => x.id === o.id), c = q ? q.color : '#ffffff'; V.ping(o.x, o.y, o.z, c); HD.mark(o.x, o.z, c, 7, true); HD.spot(o.x, o.z, c); S.pingS(); HD.feed(o.name, c, 'marked a spot'); });
+  }
+  /* a mark stays until the hunter gets there or sets another. The party sees it too */
+  function mark(h, x, z) { const y = h.w.ground(x, z), me = PT.list().find(q => q.me), c = me ? me.color : '#ff6a1a'; HD.flag = V.flag = { x, y, z, c }; V.ping(x, y, z, c); S.pingS(); PT.say('p', [+x.toFixed(1), +y.toFixed(1), +z.toFixed(1)]); }
+  function ping(h) { const e = h.eye(), d = h.aimDir(), hit = h.w.trace(e, [e[0] + d[0] * 220, e[1] + d[1] * 220, e[2] + d[2] * 220]), p = hit || { x: e[0] + d[0] * 60, z: e[2] + d[2] * 60 }; mark(h, p.x, p.z); }
+
+  /* ---------- the loop ---------- */
+  function loop(now) {
+    requestAnimationFrame(loop); const ms = last ? now - last : 16; last = now; const real = Math.min(.25, ms / 1000), dt = Math.min(.05, real); pace(ms);
+    for (let i = tweens.length - 1; i >= 0; i--) { const t = tweens[i]; t.t += real; t.fn(Math.min(1, t.t / t.sec)); if (t.t >= t.sec) { tweens.splice(i, 1); if (t.done) t.done(); } }
+    if (HM.save.p) PT.update(real); hurt = Math.max(0, hurt - dt * 1.4);
+    if (A.mode === 'hunt' && A.hunt) {
+      const h = A.hunt, co = PT.mates().length > 0, inp = A.paused ? { mx: 0, mz: 0, dx: 0, dy: 0, crouch: I.crouch, cancel: true } : I.read(dt);
+      if (inp.ping) ping(h); if (inp.mark) mark(h, inp.mark[0], inp.mark[1]); if (V.flag && M.dist2(V.flag.x, V.flag.z, h.me.x, h.me.z) < 16) HD.flag = V.flag = null;
+      if (!A.paused || co) { let left = co ? real : dt; while (left > .0001) { const q = Math.min(.034, left); h.step(q, inp); left -= q; inp.dx = inp.dy = 0; inp.swap = inp.reload = inp.cancel = false; } }
+      if (A.mode !== 'hunt') return; const me = h.me; S.ear = { x: me.x, z: me.z, yaw: me.yaw }; for (const a of h.animals) if ((a.state === 'flee' || a.state === 'charge') && !a.m.bird && a.kind.role !== 'critter') { a.hf = (a.hf || 0) + a.v * dt; if (a.hf > 2.1) { a.hf = 0; S.hooves(a.x, a.z, a.v, heft(a) * (a.kind.prowl ? .7 : 1), h.w.surface(a.x, a.z)); } }
+      dim = M.damp(dim, A.paused ? .45 : 0, 10, dt); V.huntFrame(h, dt, h.others, { hurt: Math.max(hurt * .8, me.down > 0 ? .7 : (1 - me.hp / 100) * .35), dim: dim + (me.down > 0 ? .3 : 0) }); HD.frame(h, dt, h.others);
+    } else if (V.at === 'camp' && camp) {
+      camp.step(dt); S.ear = { x: 0, z: -24, yaw: 0 }; const l = HM.save.p && A.mode !== 'login' ? PT.list().filter(q => q.st !== 'hunt').slice(0, 4) : []; if (HM.save.p && !l.length && A.mode === 'camp') l.push({ id: 'me', w: HM.save.p.slots[0], color: HM.PLAYER_COLORS[0] });
+      dim = M.damp(dim, A.chest ? .1 : UI.panel ? .3 : 0, 7, dt); V.campFrame(camp, dt, l, A.chest ? 'chest' : A.mode, A.chest, { dim }); if (!A.looked && ++A.beat0 === 2) R.sick(); if (!A.looked && A.beat0 > 6) { A.looked = true; if (R.sick() && R.tier !== 'low') { A.plain = true; R.setTier('low'); } } if (A.mode === 'camp' && !A.chest && ++A.beat % 5 === 0) UI.idle();
+    }
+  }
+
+  /* ---------- start ---------- */
+  A.boot = async () => {
+    const msg = document.getElementById('bootmsg'), bar = document.getElementById('bootbar'), say = (t, k) => { msg.textContent = t; bar.style.width = k + '%'; }; A.touch = !!coarse(); A.worlds = {};
+    await frame2(); R.tier = autoTier(); let ok = false; try { ok = R.init(document.getElementById('gl')); } catch (e) { console.error(e); } if (!ok) { say('This browser cannot draw the 3D hunt. Try a current version of Chrome, Safari, Edge or Firefox.', 0); return; }
+    R.gl.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); HM.save.flush(); document.body.insertAdjacentHTML('beforeend', '<div class="load"><h2>The picture was lost</h2><p>Your phone needed the memory. Your progress is saved.</p><button class="btn" onclick="location.reload()">Reload</button></div>'); });
+    say('Lighting the campfire', 35); await frame2(); V.init(); campWorld = new HM.World('camp'); say('Waking the animals', 65); await frame2(); V.world(campWorld); V.at = 'camp'; camp = new HM.Hunt({ tour: V.CAMP_TOUR, world: campWorld, seed: 3, camp: true }); for (let i = 0; i < 240; i++) camp.step(1 / 20); say('Ready', 100);
+    netReady = HM.makeNet().then(n => { PT.begin(); n.onLate = () => { if (A.inParty && PT.solo && A.mode === 'camp') A.enterParty(hashCode(), true); }; });
+    HM.save.ev.on('found', () => { UI.toast('Found your saved profile'); A.applySettings(); PT.name = HM.save.p.name; PT.w = HM.save.p.slots[0]; UI.refresh(); }); UI.init(); I.init(document.getElementById('gl')); party(); UI.warm(); A.mode = 'login'; UI.login(); requestAnimationFrame(loop); S.scene('camp');
+    const b = document.getElementById('boot'); b.style.opacity = 0; setTimeout(() => b.remove(), 520);
+    addEventListener('pagehide', () => { HM.save.flush(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { HM.save.flush(); S.stop(); if (A.mode === 'hunt' && !PT.mates().length) A.pause(); } else if (S.on) S.wake(); });
+    addEventListener('hashchange', () => { const c = hashCode(); if (c && HM.save.p && A.mode === 'camp' && PT.cleanCode(c) !== PT.code) A.enterParty(c); });
+    /* a new version of a Claude artifact reloads the page: sign straight back in */
+    const hot = root.claude && root.claude.hot; if (hot && hot.snapshot) { hot.snapshot(() => ({ user: HM.save.user || '' })); const back = async d => { if (d && d.user && A.mode === 'login' && !HM.save.p) { await A.signIn(d.user); A.toCamp(); } }; if (hot.ready) hot.ready(back); else back(hot.data); }
+  };
+  A.boot();
+})(typeof window !== 'undefined' ? window : globalThis);

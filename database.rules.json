@@ -1,0 +1,42 @@
+{
+  "rules": {
+    "hm": {
+      "profiles": {
+        "$user": {
+          ".read": "auth != null",
+          ".write": "auth != null && newData.exists()",
+          ".validate": "$user.length >= 3 && $user.length <= 16 && $user.matches(/^[a-z0-9_-]+$/) && newData.hasChildren(['json', 'at'])",
+          "json": { ".validate": "newData.isString() && newData.val().length < 40000" },
+          "at": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      },
+      "lobby": {
+        ".read": "auth != null",
+        "$code": {
+          ".write": "auth != null",
+          ".validate": "$code.length === 4 && $code.matches(/^[A-Z]+$/) && newData.hasChildren(['code', 'n', 'c', 'at'])",
+          "code": { ".validate": "newData.val() === $code" },
+          "n": { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "c": { ".validate": "newData.isNumber()" },
+          "st": { ".validate": "newData.val() === 'camp' || newData.val() === 'hunt'" },
+          "t": { ".validate": "newData.isNumber()" },
+          "at": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      },
+      "rooms": {
+        "$code": {
+          ".read": "auth != null",
+          "$peer": {
+            ".write": "auth != null && $peer.beginsWith(auth.uid)",
+            ".validate": "$code.length === 4 && $code.matches(/^[A-Z]+$/) && newData.hasChildren(['s', 't'])",
+            "s": { ".validate": "newData.isString() && newData.val().length < 12000" },
+            "t": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    }
+  }
+}
