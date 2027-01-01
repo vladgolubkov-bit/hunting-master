@@ -71,18 +71,36 @@
   const SHIFT = m4.trs(m4.id(), 0, 0, -.12, 0, 0, 0, 1), STORM = [.5, 1.7, 2.4, 1];
 
   /* other hunters: s = {x,y,z,yaw,pitch,ph,v,c,aim,draw,w,color,sit} */
-  const HP = {};
+  const HP = {}, add3 = (o, a, k) => [o[0] + a[0] * k, o[1] + a[1] * k, o[2] + a[2] * k], mix3 = (a, b, k) => [M.lerp(a[0], b[0], k), M.lerp(a[1], b[1], k), M.lerp(a[2], b[2], k)], off3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   function hunterObjs(id, s, out, dt) {
-    const m = F.model('hunter'), H = HP[id] || (HP[id] = { P: F.newPose(m), g: LN(s.color).concat([0]), wp: {}, c: s.color }); if (H.c !== s.color) { H.c = s.color; H.g = LN(s.color).concat([0]); }
-    const W = HM.W[s.w] || HM.W.longbow, wm = A.model(W.model), gun = !wm.bow;
-    F.poseHunter(m, { x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch || 0, ph: s.ph || 0, v: s.v || 0, crouch: s.c || 0, aim: s.aim || 0, draw: s.draw || 0, gun, t: V.t, sit: s.sit || 0, look: s.look }, H.P);
+    const m = F.model('hunter'), H = HP[id] || (HP[id] = { P: F.newPose(m), g: LN(s.color).concat([0]), wp: {}, c: s.color, pull: 0, rest: 0, shot: -9 }); if (H.c !== s.color) { H.c = s.color; H.g = LN(s.color).concat([0]); }
+    const W = HM.W[s.w] || HM.W.longbow, wm = A.model(W.model), gun = !wm.bow, aim = s.sit ? 0 : M.smooth(0, 1, s.aim || 0), pitch = s.pitch || 0;
+    /* the string hand stays on the string while the bow is up, lets go with the arrow, drops and comes back with the next one */
+    if (wm.bow) { const d = s.draw || 0; if (H.on === undefined) { H.on = aim; H.at = d; } if (d > .03) { H.rest = 0; H.pull = d; } else { if (H.pull > .25) { H.rest = .8; H.shot = V.t; } H.pull = 0; } H.rest = Math.max(0, H.rest - dt); H.on = M.damp(H.on, H.rest > .66 ? 1 : H.rest > 0 ? 0 : aim, H.rest > 0 ? 6 : d > .03 ? 20 : V.t - H.shot < 2.5 ? 6 : 16, dt); H.at = d > .03 ? d : H.rest > 0 ? H.at : M.damp(H.at, 0, 8, dt); }
+    F.poseHunter(m, { x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch, ph: s.ph || 0, v: s.v || 0, crouch: s.c || 0, aim, draw: H.at, turn: wm.bow ? M.clamp(.72 + (wm.pull - wm.nz - .57) * 3.4, .72, 1.12) : 0, gun, t: V.t, sit: s.sit || 0, look: s.look }, H.P);
     out.push({ mesh: mesh('hunter', m), b: H.P.b, nb: m.n, x: s.x, y: s.y + .9, z: s.z, r: 1.3, glow: H.g });
     if (s.sit && !s.show) return;
-    const P = H.wp[W.id] || (H.wp[W.id] = A.newPose(wm)), aim = s.aim || 0, bone = gun ? 6 : 4, hx = gun ? -.288 : .288, p = F.toWorld(H.P, bone, [hx - m.pos[bone][0], .885 - m.pos[bone][1], .085 - m.pos[bone][2]]);
-    const pt = M.lerp(gun ? .45 : -.5, s.pitch || 0, aim), yw = s.yaw + M.lerp(gun ? .75 : .1, 0, aim), c = Math.cos(pt), base = m4.basis(tmp, p[0], p[1], p[2], Math.sin(yw) * c, Math.sin(pt), Math.cos(yw) * c, aim > .5 ? 0 : .25, 1);
-    A.pose(wm, { draw: s.draw || 0, loaded: true }, base, P);
-    out.push({ mesh: mesh('w_' + W.id, wm), b: P.b, nb: wm.n, x: p[0], y: p[1], z: p[2], r: 1.2, glow: wm.glow });
-    if (wm.bow && s.draw > .05) { m4.mul(t2, tmp, m4.trs(t3, -.014, .012, wm.nz - wm.pull * s.draw, 0, 0, 0, 1)); out.push(rigid('s_' + W.shaft, A.shaft(W.shaft), t2, p[0], p[1], p[2], 1.2)); }
+    const P = H.wp[W.id] || (H.wp[W.id] = A.newPose(wm)), pose = H.P, cp = Math.cos(pitch), D = [Math.sin(s.yaw) * cp, Math.sin(pitch), Math.cos(s.yaw) * cp], L = [Math.cos(s.yaw), 0, -Math.sin(s.yaw)], U = [D[1] * L[2], D[2] * L[0] - D[0] * L[2], -D[1] * L[0]];
+    const way = (l, u, d) => [L[0] * l + U[0] * u + D[0] * d, L[1] * l + U[1] * u + D[1] * d, L[2] * l + U[2] * u + D[2] * d], SL = [pose.w[60], pose.w[61], pose.w[62]], SR = [pose.w[92], pose.w[93], pose.w[94]], in3 = (x, y, z) => m4.pt([0, 0, 0], tmp, x, y, z), dir3 = (x, y, z) => [tmp[0] * x + tmp[4] * y + tmp[8] * z, tmp[1] * x + tmp[5] * y + tmp[9] * z, tmp[2] * x + tmp[6] * y + tmp[10] * z];
+    /* puts the weapon at p, turned between how it is carried and how it is aimed */
+    const hold = (p, yaw, pt, roll, cant) => { const y = s.yaw + yaw * (1 - aim), t = M.lerp(pt, pitch, aim), c = Math.cos(t); m4.basis(tmp, p[0], p[1], p[2], Math.sin(y) * c, Math.sin(t), Math.cos(y) * c, M.lerp(roll, cant, aim), 1); };
+    if (wm.bow) {
+      /* at full draw the nock comes to the corner of the jaw, or as far past it as the bow arm is short; the arm pushes out as the string comes back */
+      const palm = [.008, -.012, -.022]; let G = add3(F.toWorld(pose, 2, [-.07, .034, .085]), D, wm.pull - wm.nz + (wm.compound ? .025 : 0) - .1 * (1 - H.at)); const v = off3(add3(add3(G, U, palm[1]), D, palm[2]), SL), y = dot3(v, D), over = y - Math.sqrt(Math.max(0, y * y - dot3(v, v) + F.REACH * F.REACH)); if (over > 0) G = add3(G, D, -over);
+      hold(mix3(F.palm(m, pose, 1), G, aim), .1, M.lerp(-.55, -1.15, s.c || 0), .25, wm.compound ? 0 : .1);
+      F.reach(m, pose, 1, in3(palm[0] * aim, palm[1] * aim, palm[2] * aim), way(.55, -.8, 0), dir3(0, 1, 0), 1, aim);
+      F.reach(m, pose, -1, in3(-.022, .006, wm.nz - wm.pull * H.at - .03), way(-.8, M.lerp(-.5, .3, H.at), M.lerp(0, -.55, H.at)), dir3(0, 1, 0), H.on);
+    } else {
+      /* butt in the shoulder and sights at the eye; or carried across the body. The left hand goes as far along as the arm allows */
+      const eye = F.toWorld(pose, 2, [-.033, .125, .098]), G = add3(add3(eye, D, dot3(off3(SR, eye), D) + .09 + (wm.cross ? .36 : .42)), U, -wm.eye[1]), k = aim;
+      hold(mix3(F.toWorld(pose, 1, [-.15, -.12, .23]), G, k), .95, .35, .25, 0);
+      let z = wm.cross ? .22 : wm.pump ? .39 : .3, p; do { p = in3(.012, wm.pump ? -.014 : -.012, z); z -= .015; } while (z > .1 && Math.hypot(p[0] - SL[0], p[1] - SL[1], p[2] - SL[2]) > F.REACH);
+      F.reach(m, pose, -1, in3(-.014, -.05, -.07), way(-.8, M.lerp(-.5, -.45, k), M.lerp(-.5, -.1, k)), dir3(0, .84, .54), 1); F.reach(m, pose, 1, p, way(M.lerp(.7, .3, k), -.9, 0), dir3(.9, .2, .3), 1);
+      H.muz = in3(wm.muz[0], wm.muz[1], wm.muz[2]); H.seen = V.t;
+    }
+    A.pose(wm, { draw: s.draw || 0, loaded: true }, tmp, P);
+    const x = tmp[12], y = tmp[13], z = tmp[14]; out.push({ mesh: mesh('w_' + W.id, wm), b: P.b, nb: wm.n, x, y, z, r: 1.2, glow: wm.glow });
+    if (wm.bow && (s.draw > .05 || aim > .6 && H.on > .8 && !H.rest)) { m4.mul(t2, tmp, m4.trs(t3, -.014, .012, wm.nz - wm.pull * (s.draw || 0), 0, 0, 0, 1)); out.push(rigid('s_' + W.shaft, A.shaft(W.shaft), t2, x, y, z, 1.2)); }
   }
 
   /* ---------------- first-person weapon ---------------- */
@@ -147,7 +165,7 @@
   /* listeners that turn hunt events into particles */
   V.watch = h => {
     hunt = h; const e = h.ev;
-    e.on('fire', o => { const s = h.shots[h.shots.length - 1]; if (s) s.fx = true; if (o.W.kind === 'rifle' || o.W.kind === 'shotgun') { const c = Math.cos(o.pitch), d = [Math.sin(o.yaw) * c, Math.sin(o.pitch), Math.cos(o.yaw) * c], p = o.mine && V.muzzle && !V.scope ? V.muzzle : [o.x + d[0] * .9, o.y - (o.mine ? .1 : .15) + d[1] * .9, o.z + d[2] * .9]; V.puff('muzzle', p[0], p[1], p[2], { dir: d, k: .3 + .7 * Math.cbrt(o.W.load[1]), thin: o.mine && V.scope ? .35 : 1 }); } });
+    e.on('fire', o => { const s = h.shots[h.shots.length - 1]; if (s) s.fx = true; if (o.W.kind === 'rifle' || o.W.kind === 'shotgun') { const c = Math.cos(o.pitch), d = [Math.sin(o.yaw) * c, Math.sin(o.pitch), Math.cos(o.yaw) * c], q = !o.mine && HP[o.from], p = o.mine && V.muzzle && !V.scope ? V.muzzle : q && q.muz && V.t - q.seen < .3 ? q.muz : [o.x + d[0] * .9, o.y - (o.mine ? .1 : .15) + d[1] * .9, o.z + d[2] * .9]; V.puff('muzzle', p[0], p[1], p[2], { dir: d, k: .3 + .7 * Math.cbrt(o.W.load[1]), thin: o.mine && V.scope ? .35 : 1 }); } });
     e.on('impact', o => { V.puff(o.kind === 'wood' ? 'chips' : o.kind === 'rock' ? 'stone' : o.kind === 'water' ? 'splash' : 'dust', o.x, o.y, o.z, { dir: o.dir }); });
     e.on('strike', o => { const L = F.looks[o.k.id], c = LN(L ? '#' + L.c.side.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('') : '#b08a5a'); V.puff('fur', o.h.x, o.h.y, o.h.z, { c, dir: o.dir, feather: !!o.a.m.bird, k: Math.min(1.5, .7 + o.a.m.s * .5) }); if (o.res.vital) V.puff('vital', o.h.x, o.h.y, o.h.z, { c: o.res.crit ? [3.4, 1.7, .35] : [1.6, 2.2, 2.4] }); });
     e.on('fall', a => { const y = h.w.ground(a.x, a.z); setTimeout(() => { if (hunt === h) V.puff(h.w.depth(a.x, a.z) > .1 ? 'splash' : 'dust', a.x, Math.max(y, h.w.depth(a.x, a.z) > .1 ? h.w.water : y), a.z, { n: 14 }); }, 520); });

@@ -117,7 +117,7 @@
     if (o.trim) { b.box([0, by - .003, .03], [.0415, .034, .07], hx(o.trim), { mat: METAL }); }
     if (o.scope) scope(b, by + .052, .03, o.scopeLen || .2, mc, o.scopeK || 1);
     else { b.box([0, by + .026, .13], [.013, .012, .006], d, { mat: METAL }); b.box([.0045, by + .034, .13], [.004, .008, .005], d, { mat: METAL }); b.box([-.0045, by + .034, .13], [.004, .008, .005], d, { mat: METAL }); b.box([0, by + (o.r1 || .009) + .012, BL - .02], [.003, .02, .006], d, { mat: METAL }); b.ell([0, by + (o.r1 || .009) + .023, BL - .02], .0032, 6, 4, hx('#ff6a1a'), { mat: GLOW }); }
-    if (o.bipod) for (const s of [1, -1]) b.cyl([.012 * s, by - .03, o.fore - .03], [.03 * s, by - .038, o.fore - .22], .005, .005, 6, d, { mat: POLY });
+    if (o.bipod) { const f = o.fore || .42; for (const s of [1, -1]) b.cyl([.012 * s, by - .03, f - .03], [.03 * s, by - .038, f - .22], .005, .005, 6, d, { mat: POLY }); }
     return { mesh: b.done(), parent, pos, n: 2, gun: true, lever: o.lever, pump: o.pump, len: BL + .42, muz: [0, by, BL + .03], eye: [0, o.scope ? by + .052 : by + .0385, -.13], scope: o.scope || 0, glow: [2, .7, .1, 1] };
   }
   const CV = {
