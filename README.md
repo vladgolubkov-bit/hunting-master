@@ -136,9 +136,10 @@ Almost every number is in `js/data.js`: weapons and their tour (`tour: 0` is the
 | `js/world.js` | The first four hunting grounds and the camp |
 | `js/lands.js` | Tours 5 to 8: the land, its plants, ruins, ice, lava and weather |
 | `js/fauna.js`, `js/arms.js`, `js/mesh.js` | Animals, weapons and plants, all drawn by code |
+| `js/hide.js` | Skin and bones of every animal: cuts each body in one piece from its measurements, gives it muscles, a face, feet, a coat, a mane or feathers |
 | `js/beasts.js` | The animals of tours 5 to 8 |
 | `js/leaves.js` | Paints the leaves, needles and moss that the trees and bushes are covered with |
-| `js/rocks.js` | Shapes the rocks, ruins, statues and standing stones, and paints their grain and carvings |
+| `js/rocks.js` | Shapes the rocks, ruins, statues and standing stones, and the fallen trunks and stumps, and paints their grain and carvings |
 | `js/turf.js` | The ground and what grows on it: soil, sand, snow, fallen leaves, grass, flowers and footprints |
 | `js/gear.js` | The tools that weapons and hunters are shaped with, and their scrolls and emblems |
 | `js/hunter.js` | The four hunters: faces, clothes and kit, and hands that close around each weapon |

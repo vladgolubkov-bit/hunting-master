@@ -142,13 +142,13 @@
     const s = HM.shaders;
     for (const k in s) build(k, s[k][0], s[k][1]);
     /* the icon version of the skin shader writes finished colour with alpha */
-    for (const k of ['skin', 'gear']) build(k + 'Icon', s[k][0], s[k][1].replace('o = vec4(fog(c, vP), uFade);',
+    for (const k of ['skin', 'gear', 'hide']) build(k + 'Icon', s[k][0], s[k][1].replace('o = vec4(fog(c, vP), uFade);',
       'c *= 1.05; c = clamp((c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14), 0., 1.); o = vec4(pow(c, vec3(1. / 2.2)), 1.);'));
     for (const k in P) finish(k);
     T.noise = noiseTexture();
     T.leaf = leafTexture();
     T.black = tex(1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
-    emptyVao = gl.createVertexArray(); gl.vertexAttrib2f(7, HM.leafCells.solid[0], HM.leafCells.solid[1]); { const low = R.tier === 'low', g = HM.gear.paint(low); T.stone = grainTexture(low ? 256 : 512, 'grain', [.05, .06, .05, .055]); T.soil = R.soil = grainTexture(low ? 256 : 512, 'soil', HM.turf.DEEP, null, low ? 1 : R.tier === 'high' ? 4 : 2); T.weave = grainTexture(low ? 256 : 512, 'weave', [.02, .016, .02, .006, .03, .03, .012, .016], { 7: g.scrolls.data }); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); T.marks = tex(g.marks.n, g.marks.n, gl.R8, gl.RED, gl.UNSIGNED_BYTE, g.marks.data, { min: gl.LINEAR_MIPMAP_LINEAR, mip: true }); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); }
+    emptyVao = gl.createVertexArray(); gl.vertexAttrib2f(7, HM.leafCells.solid[0], HM.leafCells.solid[1]); { const low = R.tier === 'low', g = HM.gear.paint(low); T.stone = grainTexture(low ? 256 : 512, 'grain', [.05, .06, .05, .055, .05, .018]); T.soil = R.soil = grainTexture(low ? 256 : 512, 'soil', HM.turf.DEEP, null, low ? 1 : R.tier === 'high' ? 4 : 2); T.weave = grainTexture(low ? 256 : 512, 'weave', [.02, .016, .02, .006, .03, .03, .012, .016], { 7: g.scrolls.data }); T.pelt = grainTexture(low ? 256 : 512, 'pelt', [.03, .05, .03, .03, .025, .012], null, 4); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); T.marks = tex(g.marks.n, g.marks.n, gl.R8, gl.RED, gl.UNSIGNED_BYTE, g.marks.data, { min: gl.LINEAR_MIPMAP_LINEAR, mip: true }); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); }
     { const g = HM.paintSigns(); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); T.signs = tex(g.n, g.n, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, g.data, { min: gl.LINEAR_MIPMAP_LINEAR, mip: true }); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); }
     quad = R.mesh({ pos: new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), idx: new Uint16Array([0, 1, 2, 0, 2, 3]) });
     /* ambient particles */
@@ -179,12 +179,18 @@
     if (m.bc) { gl.bindBuffer(gl.ARRAY_BUFFER, m.bc); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 0, 0); }
     if (m.bb) { gl.bindBuffer(gl.ARRAY_BUFFER, m.bb); gl.enableVertexAttribArray(3); gl.vertexAttribIPointer(3, 4, gl.UNSIGNED_BYTE, 0, 0); }
     if (m.bm) { gl.bindBuffer(gl.ARRAY_BUFFER, m.bm); gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 3, gl.FLOAT, false, 0, 0); }
+    if (m.bw) { gl.bindBuffer(gl.ARRAY_BUFFER, m.bw); gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.UNSIGNED_BYTE, true, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, m.bf); gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 4, gl.BYTE, true, 0, 0); }
     if (m.bu) { gl.bindBuffer(gl.ARRAY_BUFFER, m.bu); gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 2, gl.UNSIGNED_SHORT, true, 0, 0); }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.bi);
   }
+  /* an animal's coat as hide.js painted it: the whole of it and its head, one picture on the other */
+  function coatOf(c) {
+    if (c.tex) return c; const t = c.tex = gl.createTexture(), n = c.n; gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, n, n, 3, 0, gl.RGBA, gl.UNSIGNED_BYTE, c.data); gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v); gl.activeTexture(gl.TEXTURE0); return c;
+  }
   R.mesh = b => {
     gl.bindVertexArray(null);
-    const m = { bp: bufferOf(b.pos), bn: b.nor && bufferOf(b.nor), bc: b.col && bufferOf(b.col), bb: b.bon && bufferOf(b.bon), bm: b.mor && bufferOf(b.mor), bu: b.uv && bufferOf(b.uv), n: b.idx.length, ns: b.shade || b.idx.length, gear: b.gear, look: b.look };
+    const bp = bufferOf(b.pos), m = { bp, bn: b.nor && bufferOf(b.nor), bc: b.col && bufferOf(b.col), bb: b.bon && bufferOf(b.bon), bm: b.mor && (b.mor === b.pos ? bp : bufferOf(b.mor)), bu: b.uv && bufferOf(b.uv), bw: b.wei && bufferOf(b.wei), bf: b.flo && bufferOf(b.flo), n: b.idx.length, ns: b.shade || b.idx.length, kind: b.gear ? 'gear' : b.hide ? 'hide' : 'skin', look: b.look, coat: b.coat && coatOf(b.coat), furry: b.furry || 0 };
     m.t = b.idx instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
     m.bi = bufferOf(b.idx, gl.ELEMENT_ARRAY_BUFFER);
     m.vao = gl.createVertexArray();
@@ -202,7 +208,7 @@
   }
   R.freeMesh = m => {
     if (!m) return;
-    ['bp', 'bn', 'bc', 'bb', 'bm', 'bu', 'bi'].forEach(k => m[k] && gl.deleteBuffer(m[k]));
+    ['bp', 'bn', 'bc', 'bb', 'bm', 'bu', 'bw', 'bf', 'bi'].forEach(k => m[k] && gl.deleteBuffer(m[k]));
     gl.deleteVertexArray(m.vao);
   };
 
@@ -217,6 +223,8 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, 32, gl.STREAM_DRAW);
       return { mesh, buf, vao: instVao(mesh, buf, 32), arr: new Float32Array(size * 8), n: 0 };
     };
+    /* a mesh that says nothing about its far shape would shrink into its root on the way to its light copy, and grow out of the ground again when someone walks up. It keeps its shape instead */
+    if (d.near && d.lods.length > 1 && !d.lods[0].mor) d.lods[0].mor = d.lods[0].pos;
     d.lods.forEach(b => g.lods.push(lod(R.mesh(b), 256)));
     g.full = g.lods[0]; g.lite = g.lods[Math.min(1, g.lods.length - 1)]; g.cast = g.lods[g.lods.length - 1]; g.last = d.near ? g.lite : g.full;
     g.card = !!d.lods[0].uv && !d.skin; if (d.leafy) g.close = lod(g.full.mesh, 8);
@@ -368,6 +376,7 @@
     if (p.u.uStone) { gl.uniform1i(p.u.uStone, 7); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.stone); }
     if (p.u.uSoil) { gl.uniform1i(p.u.uSoil, 11); gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.soil); }
     if (p.u.uWeave) { gl.uniform1i(p.u.uWeave, 9); gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.weave); S(p, 'uMarks', 10, T.marks); }
+    if (p.u.uPelt) { gl.uniform1i(p.u.uPelt, 13); gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.pelt); gl.uniform1i(p.u.uCoatP, 14); }
     U(p, 'uShM0', sh[0].tm); U(p, 'uShM1', sh[1].tm);
     U(p, 'uShP', sh[0].tx || .1, q.sh1 ? sh[1].tx || .2 : 0, 1 / sh[0].n, noShadow ? 0 : 1);
     if (world) {
@@ -436,7 +445,7 @@
   const NOBLOCK = new Float32Array(4);
   function drawVeg(vp, ex, ey, ez, card, soft, stone) {
     const e = world.env, k = card ? 'leaf' : stone ? 'stone' : 'veg', start = n => { const p = use(n, vp, ex, ey, ez); U(p, 'uSnowC', e.snowC); if (card) { S(p, 'uLeaf', 6, T.leaf); U(p, 'uSoft', soft ? 1 : 0); U(p, 'uEye', ex, ey, ez, 1); } if (stone) S(p, 'uSigns', 8, T.signs); return p; }, other = g => g.card !== card || !!g.d.skin !== !!stone;
-    const skin = (p, d) => { U(p, 'uMat', d.mat); if (stone) { U(p, 'uSkin', d.skin); U(p, 'uOver', d.over); U(p, 'uWear', d.wear); U(p, 'uBlock', d.block || NOBLOCK); U(p, 'uSign', d.sign || NOBLOCK); } };
+    const skin = (p, d) => { U(p, 'uMat', d.mat); if (stone) { U(p, 'uSkin', d.skin); U(p, 'uOver', d.over); U(p, 'uWear', d.wear); U(p, 'uBlock', d.block || NOBLOCK); U(p, 'uSign', d.sign || NOBLOCK); U(p, 'uWood', d.wood || NOBLOCK); } };
     if (card && soft) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     let p = start(k), melt = false, close = false;
     for (const it of world.veg) {
@@ -460,19 +469,24 @@
     if (card && soft) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   }
   const PLAIN = new Float32Array(24);
-  /* animals and what the camp is furnished with in one way, weapons and hunters in another */
-  function drawObjs(list, vp, ex, ey, ez, set) { for (const k of ['skin', 'gear']) { let p = null; for (const o of list) if ((k === 'gear') === !!o.mesh.gear) { if (!p) { p = use(k, vp, ex, ey, ez); if (set) set(p); } drawObj(p, o); } } }
+  /* what the camp is furnished with in one way, weapons and hunters in another, animals in a third */
+  function drawObjs(list, vp, ex, ey, ez, set) { for (const k of ['skin', 'gear', 'hide']) { let p = null; for (const o of list) if (o.mesh.kind === k) { if (!p) { p = use(k, vp, ex, ey, ez); if (set) set(p); } drawObj(p, o); } } }
   function drawObj(p, o, depth) {
+    const g = depth && o.cast || o.mesh;
     gl.uniform4fv(p.u.uB, o.b.length > o.nb * 12 ? o.b.subarray(0, o.nb * 12) : o.b);
     if (!depth) {
       const t = o.tint, g = o.glow;
       if (t) U(p, 'uTint', t[0], t[1], t[2], t[3]); else U(p, 'uTint', 1, 1, 1, 0);
       if (g) U(p, 'uGlow', g[0], g[1], g[2], g[3]); else U(p, 'uGlow', 0, 0, 0, 0);
       U(p, 'uFade', o.fade === undefined ? 1 : o.fade); if (p.u.uLook) gl.uniform4fv(p.u.uLook, o.mesh.look || PLAIN);
+      if (p.u.uRect) { const c = o.mesh.coat; gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D_ARRAY, c.tex); gl.uniform4fv(p.u.uRect, c.rect); U(p, 'uFurs', c.furs); U(p, 'uSize', c.size); }
     }
-    gl.bindVertexArray(o.mesh.vao);
-    gl.drawElements(gl.TRIANGLES, o.mesh.n, o.mesh.t, 0);
-    count(o.mesh.n);
+    gl.bindVertexArray(g.vao); if (p.u.uShell) U(p, 'uShell', 0, 0, 0, 0);
+    if (g.kind !== 'hide') { gl.drawElements(gl.TRIANGLES, g.n, g.t, 0); count(g.n); return; }
+    /* the skin is closed, so nobody sees its inside. Hair, ears and feathers are thin and show both sides. Close up, hair also stands off the skin */
+    const hairs = !depth && p.u.uShell && g.furry && o.hairs || 0; gl.enable(gl.CULL_FACE); gl.drawElements(gl.TRIANGLES, g.ns, g.t, 0);
+    for (let i = 1; i <= hairs; i++) { U(p, 'uShell', i / hairs, g.furry * (o.hair === undefined ? 1 : o.hair), 0, 0); gl.drawElements(gl.TRIANGLES, g.ns, g.t, 0); count(g.ns); }
+    gl.disable(gl.CULL_FACE); if (hairs) U(p, 'uShell', 0, 0, 0, 0); if (g.n > g.ns) gl.drawElements(gl.TRIANGLES, g.n - g.ns, g.t, g.ns * (g.t === gl.UNSIGNED_INT ? 4 : 2)); count(g.n);
   }
   function shadowPass(s, objs, minSize, which) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, s.f);
@@ -485,9 +499,7 @@
     vegShadow(s.pl, which, minSize, false);
     p = P.leafDepth; gl.useProgram(p.p); U(p, 'uVP', s.m); U(p, 'uT', time); U(p, 'uSway', world.env.sway); S(p, 'uLeaf', 6, T.leaf); { const d = world.env.sun; U(p, 'uEye', d[0], d[1], d[2], 0); }
     vegShadow(s.pl, which, minSize, true);
-    p = P.skinDepth;
-    gl.useProgram(p.p); U(p, 'uVP', s.m);
-    for (const o of objs) if (!o.noCast && m4.inside(s.pl, o.x, o.y, o.z, o.r)) drawObj(p, o, true);
+    for (const k of ['skin', 'hide']) { p = P[k + 'Depth']; gl.useProgram(p.p); U(p, 'uVP', s.m); for (const o of objs) if ((o.mesh.kind === 'hide') === (k === 'hide') && !o.noCast && m4.inside(s.pl, o.x, o.y, o.z, o.r)) drawObj(p, o, true); }
     gl.enable(gl.CULL_FACE);
     gl.disable(gl.POLYGON_OFFSET_FILL);
   }
@@ -689,13 +701,13 @@
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     let vp = null, eye = [0, 0, 5], mode = '', p = null;
     paint((o, m) => {
-      m = m || (o.mesh.gear ? 'gear' : 'solid');
-      if (m !== mode) {
-        mode = m;
+      const kind = o.mesh.kind; m = m || 'solid';
+      if (m + kind !== mode) {
+        mode = m + kind;
         gl.disable(gl.BLEND); gl.depthMask(true);
-        if (m === 'solid' || m === 'gear') { p = use(m === 'gear' ? 'gearIcon' : 'skinIcon', vp, eye[0], eye[1], eye[2]); gl.enable(gl.DEPTH_TEST); }
+        if (m === 'solid') { p = use(kind + 'Icon', vp, eye[0], eye[1], eye[2]); gl.enable(gl.DEPTH_TEST); }
         else {
-          p = use('xray', vp, eye[0], eye[1], eye[2]);
+          p = use(kind === 'hide' ? 'xrayHide' : 'xray', vp, eye[0], eye[1], eye[2]);
           U(p, 'uMode', m === 'organ' ? 1 : m === 'lung' ? 2 : 0); if (m === 'xray') gl.enable(gl.DEPTH_TEST); else gl.disable(gl.DEPTH_TEST);
           if (m !== 'organ') { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
         }

@@ -197,6 +197,7 @@ void main(){
 uniform vec4 uTerr, uMat, uSkin, uWear, uBlock;      /* uBlock: a wall built of stones: how high and how long they are, and how deep the joints */
 uniform vec3 uSnowC, uOver;
 uniform vec4 uSign;      /* signs cut into it: 1 a standing stone, 2 a tiger; how deep; how tall the thing is */
+uniform vec4 uWood;      /* a trunk instead of a rock: 1 lies along z, 2 stands; how high its middle lies, how thick it is, pictures of bark a meter */
 uniform sampler2D uSigns;
 in vec3 vP; in vec3 vN; in vec4 vC; in float vTint; in vec4 vL; in vec2 vU; in vec3 vO; in vec3 vM; in vec2 vY; flat in float vPick; out vec4 o;
 /* q: a spot on the model itself. Comes back as the place to look at in the picture of signs, and how sure it is that there should be any */
@@ -209,7 +210,18 @@ void main(){
   vec3 N0 = normalize(vN), V = normalize(uCam - vP), alb = vC.rgb * vC.rgb;
   if (vL.w < -.2) { o = vec4(fog(alb * (3.2 + .9 * sin(uTime * 1.7 + vP.x * 2. + vP.y * 3.)), vP), 1.); return; }
   float dist = length(uCam - vP), steep = 1. - abs(N0.y);
-  vec3 w3 = sides(N0); Grain g = grain(vP * uSkin.y, w3, uSkin.x, uSkin.x == 2. ? 0. : uSkin.x);
+  vec3 w3 = sides(N0); Grain g; float bare = 0.;
+  if (uWood.x > 0.) {          /* bark runs along the trunk and around it. Where it is gone one sees the fibres, and on a cut the rings of the years */
+    bool lies = uWood.x < 1.5; vec3 q = lies ? vec3(vO.x, vO.y - uWood.y / vU.y, vO.z) : vec3(vO.x, vO.z, vO.y), dx = dFdx(vO), dy = dFdy(vO); if (!lies) { dx = dx.xzy; dy = dy.xzy; }
+    float R = length(q.xy), r2 = max(R * R, 1e-4), A = uWood.z / vU.x, a = atan(q.x, q.y) * A, n = lies ? vM.z : vM.y, ends = lies ? 0. : step(A, R) * .9;      /* ends: where a stump spreads into its roots the bark goes out along them */
+    vec2 k = vec2(floor(6.2832 * A * uWood.w + .5) / (6.2832 * A), uWood.w * .8), uv = vec2(a, q.z - ends * (R - A)) * k, du = vec2((dx.x * q.y - dx.y * q.x) / r2 * A, dx.z - ends * dot(q.xy, dx.xy) / max(R, .01)) * k, dv = vec2((dy.x * q.y - dy.y * q.x) / r2 * A, dy.z - ends * dot(q.xy, dy.xy) / max(R, .01)) * k;
+    vec4 b = textureGrad(uStone, vec3(uv, 4.), du, dv), f = textureGrad(uStone, vec3(uv * vec2(1., .7) + .3, 5.), du, dv); bare = smoothstep(.3, .6, vL.w * 2. + (b.b - .5) * .5); vec4 t = mix(b, f, bare);
+    vec3 T = vec3(q.y, -q.x, 0.) / max(R, .001), l = T * (t.r * 2. - 1.) * (1. - .5 * bare) + vec3(0., 0., t.g * 2. - 1.) * .7;
+    float cut = bare * smoothstep(.62, .85, abs(n));
+    if (cut > 0.) { vec4 nz = textureGrad(uNoise, q.xy * 1.7 + vTint * 3., dx.xy * 1.7, dy.xy * 1.7); float e = R * (1. + (nz.r - .5) * .5) * (150. + 50. * nz.a), fw = max(length(vec2(dx.x, dx.y)), length(vec2(dy.x, dy.y))) * 60., ring = mix(.5, .5 + .5 * sin(e), smoothstep(1.4, .3, fw)), ray = smoothstep(.1, .02, abs(fract(atan(q.x, q.y) * .7958 + nz.g * .5) - .5)) * smoothstep(.1, .35, R / A * .5) * smoothstep(.55, .75, textureLod(uNoise, vec2(atan(q.x, q.y) * .8, .3), 0.).a + .1);
+      t.b = mix(t.b, .45 + .3 * ring - .5 * ray, cut); t.a = mix(t.a, .34 + .34 * ring + .3 * (nz.b - .5) - .5 * ray + .16 * smoothstep(.0, 1., R / A) - .12, cut); l *= 1. - .8 * cut; }
+    if (!lies) l = l.xzy; l = vec3(l.x * vY.x + l.z * vY.y, l.y, -l.x * vY.y + l.z * vY.x); g = Grain(l, t.b, t.a);
+  } else g = grain(vP * uSkin.y, w3, uSkin.x, uSkin.x == 2. ? 0. : uSkin.x);
   vec4 wide = clouds(vP * .11, w3), fine = clouds(vP * 1.3, w3);
   alb *= (.52 + .96 * g.tone) * mix(.5, 1.1, smoothstep(.12, .62, g.high)) * (.8 + .4 * wide.r) * (.9 + .2 * fine.b);
   alb *= mix(vec3(1.), vec3(1. + vTint * .5, 1. + vTint * .12, 1. - vTint * .3), uMat.z);
@@ -356,6 +368,8 @@ vec2 stir(vec2 u, int per, int n, int s, float k){ return u + (vec2(cloud(u, per
 /* scattered points: how far the nearest is, how much farther the next, which one it is, and the way to it */
 struct Cell { float d, gap; ivec2 id; vec2 to; };
 Cell cells(vec2 u, int per, int s){ vec2 p = u * float(per), f = fract(p); ivec2 c = ivec2(floor(p)); Cell q = Cell(9., 0., ivec2(0), vec2(0.)); float b = 9.; for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) { ivec2 g = c + ivec2(i, j); vec2 r = vec2(i, j) + vec2(rnd(g, per, s), rnd(g, per, s + 1)) - f; float d = length(r); if (d < q.d) { b = q.d; q.d = d; q.id = g; q.to = r; } else b = min(b, d); } q.gap = b - q.d; return q; }
+/* the same with cells that are longer one way than the other */
+Cell cellsAt(vec2 u, ivec2 per, int s){ vec2 p = u * vec2(per), f = fract(p); ivec2 c = ivec2(floor(p)); Cell q = Cell(9., 0., ivec2(0), vec2(0.)); float b = 9.; for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) { ivec2 g = c + ivec2(i, j); vec2 r = vec2(i, j) + vec2(rnd(g, per, s), rnd(g, per, s + 1)) - f; float d = length(r); if (d < q.d) { b = q.d; q.d = d; q.id = ((g % per) + per) % per; q.to = r; } else b = min(b, d); } q.gap = b - q.d; return q; }
 /* a face that broke into tilted splinters */
 float splinter(vec2 u, int per, int s){ Cell c = cells(u, per, s); vec2 k = vec2(rnd(c.id, per, s + 2), rnd(c.id, per, s + 3)) * 2. - 1.; return .5 + (rnd(c.id, per, s + 4) - .5) * .55 - dot(c.to, k) * .8; }
 float crack(vec2 u, int per, int s, float w, float some){ return smoothstep(w, 0., cells(u, per, s).gap) * smoothstep(some, some + .1, cloud(u, per + 1, 3, s + 11, .5)); }
@@ -380,6 +394,15 @@ ${PAINT}void main(){
     float thin = cloud(v, ivec2(2, 26), 3, 321, .62), cr = crack(vec2(w.x, w.y), 3, 331, .05, .52);
     h = .06 + .2 * la + .2 * edge + .3 * thin + .24 * cloud(w, 6, 6, 351, .62) + .08 * cloud(u, 64, 2, 361, .6) - .22 * cr;
     t = .5 + (la - .5) * .42 + (thin - .5) * .7 + (cloud(w, 4, 6, 371, .6) - .5) * .6 - .2 * (1. - edge) - .2 * cr;
+  } else if (uKind > 4.5) {          /* old wood without its bark: fibres that run along it, long cracks where it dried, a few knots they bend around */
+    Cell q = cells(u * vec2(1., 1.) + .31, 3, 571); float k = step(.45, rnd(q.id, 3, 575)) * smoothstep(.3, .0, q.d); vec2 v = vec2(u.x + .035 * k * sign(q.to.x) + (cloud(u, 3, 3, 501, .5) - .5) * .05, u.y);
+    float f = cloud(v, ivec2(46, 2), 4, 511, .62), b = cloud(v, ivec2(11, 1), 3, 521, .6); Cell c = cellsAt(vec2(v.x, v.y + .2 * b), ivec2(9, 2), 531); float cr = smoothstep(.1, .0, c.gap) * smoothstep(.42, .6, cloud(u, ivec2(6, 3), 2, 541, .5)), eye = smoothstep(.13, .05, q.d) * step(.45, rnd(q.id, 3, 575));
+    h = .3 + .34 * f + .22 * b - .42 * cr - .16 * eye + .1 * k; t = .5 + (f - .5) * 1.1 + (b - .5) * .7 - .34 * cr - .3 * eye;
+  } else if (uKind > 3.5) {          /* bark: long thick plates with deep furrows between them, and flakes on every plate */
+    vec2 v = vec2(u.x + (cloud(u, ivec2(4, 3), 4, 601, .55) - .5) * .11, u.y); Cell c = cellsAt(v, ivec2(13, 3), 611), e = cellsAt(vec2(v.x + .02 * sin(u.y * 62.83), v.y) + .17, ivec2(23, 9), 631);
+    float wide = cloud(u, 5, 3, 607, .5), deep = smoothstep(.02, .2 + .16 * wide, c.gap), flake = smoothstep(.0, .16, e.gap), f = cloud(v, ivec2(60, 7), 4, 641, .66), la = rnd(e.id, 24, 651), rib = cloud(v, ivec2(26, 2), 2, 645, .5);
+    h = .04 + .36 * deep * (.7 + .3 * rnd(c.id, 13, 655)) + .2 * flake * (.3 + .7 * deep) * (.5 + .8 * la) + .24 * f * (.5 + .5 * deep) + .2 * rib;
+    t = .36 + .2 * deep + .1 * flake + (la - .5) * .34 * deep + (f - .5) * .8 + (rib - .5) * .3 + (cloud(u, 3, 4, 671, .6) - .5) * .8;
   } else {          /* pitted: a stone full of holes, as lava leaves it and as rain eats it */
     vec2 v = stir(u, 26, 3, 405, .03); float p1 = pits(v, 13, 441, .42, .42), cr = crack(w, 2, 401, .045, .5);
     h = .14 + .56 * cloud(w, 3, 7, 421, .6) + .2 * cloud(u, 44, 4, 431, .7) - .26 * p1 - .18 * pits(v, 29, 451, .45, .44) - .1 * pits(u, 62, 461, .5, .42) - .24 * cr;
@@ -573,16 +596,143 @@ void main(){
   o = vec4(fog(c, vP), uFade);
 }`];
 
+  /* ---------------- what animals wear ----------------
+     Small pictures like those of stone and cloth: 0 short fur, hairs that grow along v in overlapping tufts, 1 long shaggy hair, 2 the wrinkled hide of an elephant,
+     3 scales, 4 feathers in rows, 5 horn */
+  S.pelt = [FULL, HEAD + `
+in vec2 vT; out vec4 o; uniform float uKind;
+${PAINT}
+/* the tuft that lies on top at a place: how high it is there, its tone, and how far along it we are. Each begins in its own cell and reaches over the next ones */
+vec3 tuft(vec2 u, ivec2 per, int s, float l, float wide, float bend){
+  vec2 p = u * vec2(per); ivec2 c = ivec2(floor(p)); vec3 b = vec3(0., .5, 0.);
+  for (int j = -3; j < 1; j++) for (int i = -1; i < 2; i++) {
+    ivec2 g = c + ivec2(i, j); float y = p.y - float(g.y) - rnd(g, per, s + 1), L = l * (.75 + .5 * rnd(g, per, s + 2)), t = y / L; if (t < 0. || t > 1.) continue;
+    float x = p.x - float(g.x) - rnd(g, per, s) - (rnd(g, per, s + 3) - .5) * bend * t * t, w = wide * (1. - t * t) * (.3 + .7 * smoothstep(0., .3, t)) + .015, q = 1. - abs(x) / w; if (q <= 0.) continue;
+    float h = (.3 + .7 * rnd(g, per, s + 4)) * sqrt(q) * (.5 + .5 * smoothstep(0., .7, t)); if (h > b.x) b = vec3(h, rnd(g, per, s + 5), t);
+  }
+  return b;
+}
+void main(){
+  vec2 u = vT; float h, t;
+  if (uKind < .5) {
+    vec2 v = vec2(u.x + (cloud(u, 3, 3, 3, .5) - .5) * .05, u.y); vec3 a = tuft(v, ivec2(15, 5), 11, 1.9, .8, 1.3), b = tuft(v + .31, ivec2(34, 9), 31, 2.1, .72, 1.2); float f = cloud(v, ivec2(150, 7), 2, 51, .7);
+    h = .1 + .34 * a.x + .3 * b.x + .3 * f; t = .5 + (a.y - .5) * .24 * step(.001, a.x) + (b.y - .5) * .34 + (f - .5) * .62 + (a.x + b.x - .8) * .34 + (b.z - .5) * .16;
+  } else if (uKind < 1.5) {
+    vec2 v = vec2(u.x + .016 * sin(u.y * 12.566 + 6.28 * cloud(u, ivec2(5, 2), 2, 61, .5)) + (cloud(u, 3, 3, 65, .5) - .5) * .05, u.y); vec3 a = tuft(v, ivec2(8, 3), 71, 2.1, .95, 1.5), b = tuft(v + .37, ivec2(19, 4), 91, 2.3, .8, 1.5); float f = cloud(v, ivec2(110, 3), 3, 111, .7);
+    h = .04 + .46 * a.x + .28 * b.x + .24 * f; t = .46 + (a.y - .5) * .3 * step(.001, a.x) + (b.y - .5) * .3 + (f - .5) * .6 + (a.x + b.x - .8) * .5 + (a.z - .5) * .24;
+  } else if (uKind < 2.5) {
+    vec2 v = stir(u, 5, 3, 121, .06); Cell a = cellsAt(v, ivec2(7, 10), 131), b = cellsAt(v + .2, ivec2(17, 23), 141), c = cellsAt(u, ivec2(46, 52), 151); float fold = smoothstep(.0, .2, a.gap), fine = smoothstep(.0, .3, b.gap), grit = smoothstep(0., .5, c.gap), w = cloud(u, 4, 4, 161, .55);
+    h = .05 + .44 * fold * (.6 + .4 * a.gap) + .28 * fine + .14 * grit + .1 * w; t = .34 + .2 * fold + .14 * fine + (w - .5) * .7 + .06 * grit;
+  } else if (uKind < 3.5) {
+    vec2 v = stir(u, 4, 3, 171, .03); Cell a = cells(v, 13, 181), b = cells(v, 39, 191); float edge = smoothstep(.02, .34, a.gap), dome = 1. - a.d * .75, w = cloud(u, 5, 3, 195, .5);
+    h = .04 + .6 * edge * dome + .1 * smoothstep(0., .4, b.gap) * edge + .1 * w; t = .3 + .34 * edge + (rnd(a.id, 13, 183) - .5) * .34 + (w - .5) * .5 + .1 * (dome - .5);
+  } else if (uKind < 4.5) {          /* each row of feathers covers the roots of the next */
+    vec2 p = u * vec2(10., 12.); float best = 9.; h = .1; t = .5;
+    for (int j = 0; j < 4; j++) { float row = floor(p.y) - float(j), off = mod(row, 2.) * .5, cx = floor(p.x - off); for (int i = -1; i < 2; i++) { ivec2 g = ivec2(int(cx) + i, int(row)); float r = rnd(g, ivec2(10, 12), 201), r2 = rnd(g, ivec2(10, 12), 203), x = p.x - off - float(g.x) - .5 - (r - .5) * .22, y = p.y - row, L = 1.95 + .35 * (r2 - .5), R = .66, yc = L - R * 1.15, e = y < yc ? abs(x) / R : length(vec2(x / R, (y - yc) / (R * 1.15))); if (e > 1. || y < 0. || float(j) >= best) continue;
+      best = float(j); float barb = cloud(vec2(u.x * .9 + abs(x) * .05, u.y * .8 - abs(x) * .05), ivec2(150, 40), 2, 211, .6), edge = smoothstep(.72, 1., e); h = .32 + .36 * (1. - e * e) + .1 * (barb - .5) - .2 * edge + .05 * smoothstep(.07, .0, abs(x)); t = .5 + (r - .5) * .3 + (barb - .5) * .34 - .24 * edge + .16 * smoothstep(.06, .0, abs(x)) + .12 * (y / L - .6); } }
+  } else {
+    vec2 v = vec2(u.x + (cloud(u, 3, 3, 211, .5) - .5) * .05, u.y); float f = cloud(v, ivec2(40, 2), 4, 221, .6), r = cloud(u, ivec2(2, 26), 2, 231, .5), w = cloud(u, 4, 4, 241, .55);
+    h = .3 + .34 * f + .26 * r; t = .5 + (f - .5) * .8 + (r - .5) * .36 + (w - .5) * .6 - .3 * smoothstep(.62, .8, cloud(v, ivec2(60, 5), 2, 251, .5));
+  }
+  h = clamp(h, 0., .9999) * 255.; o = vec4(floor(h) / 255., fract(h), clamp(t, 0., 1.), 1.);
+}`];
+  const HIDEV = `
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec4 aNor;   /* w: across a lock of hair, or how far from the middle of an eye */
+layout(location=2) in vec4 aCol;
+layout(location=3) in uvec4 aBon;  /* up to four bones hold a spot */
+layout(location=6) in vec4 aWei;
+layout(location=7) in vec4 aFlo;   /* which way the hair lies; w: what it is made of */
+uniform mat4 uVP;
+uniform vec4 uB[96];
+void carry(out vec4 x, out vec4 y, out vec4 z){ ivec4 b = ivec4(aBon) * 3; vec4 w = aWei / max(dot(aWei, vec4(1.)), .01); x = uB[b.x] * w.x + uB[b.y] * w.y; y = uB[b.x+1] * w.x + uB[b.y+1] * w.y; z = uB[b.x+2] * w.x + uB[b.y+2] * w.y; if (w.z + w.w > 0.) { x += uB[b.z] * w.z + uB[b.w] * w.w; y += uB[b.z+1] * w.z + uB[b.w+1] * w.w; z += uB[b.z+2] * w.z + uB[b.w+2] * w.w; } }
+`;
+  S.hide = [HEAD + HIDEV + `
+uniform vec4 uShell;      /* hair that stands off the skin is drawn as a few copies of the skin, each a little further out: [which one, 0 to 1, how long the hair is] */
+out vec3 vP; out vec3 vN; out vec3 vT; out vec4 vC; out vec3 vO; out vec3 vM; out vec3 vF; out float vU; flat out int vI;
+void main(){
+  vec4 x, y, z; carry(x, y, z); vec3 n = aNor.xyz, f = aFlo.xyz; float q = uShell.x;
+  vec4 P = vec4(q > 0. && aFlo.w < .001 ? aPos + (n * (1. - .35 * q) + f * q * 1.1) * q * uShell.y * aNor.w : aPos, 1.);
+  vP = vec3(dot(x, P), dot(y, P), dot(z, P)); vN = vec3(dot(x.xyz, n), dot(y.xyz, n), dot(z.xyz, n)); vT = vec3(dot(x.xyz, f), dot(y.xyz, f), dot(z.xyz, f));
+  vC = aCol; vO = aPos; vM = n; vF = f; vU = aNor.w; vI = int(aFlo.w * 127. + .5);
+  gl_Position = uVP * vec4(vP, 1.);
+}`,
+  HEAD + ENV + `
+uniform vec4 uTint;     /* rgb multiply, flash */
+uniform vec4 uGlow;
+uniform float uFade;
+uniform sampler2DArray uPelt, uCoatP;      /* the small pictures of fur and the like, and this animal's coat seen from the side: the whole of it, then its head */
+uniform vec4 uRect[2], uFurs, uSize;      /* uSize: how far out the eyes sit, how large the animal is; */      /* where those two lie; fur: [hairs on a meter, how shaggy, how glossy, how much the tone of its hairs differs] */
+in vec3 vP; in vec3 vN; in vec3 vT; in vec4 vC; in vec3 vO; in vec3 vM; in vec3 vF; in float vU; flat in int vI; out vec4 o; uniform vec4 uShell;
+/* a picture of hairs, laid so that they run the way the coat does. The direction changes from place to place: the two nearest of sixteen fixed ones are mixed */
+vec2 spin(vec2 p, vec2 r){ return vec2(p.x * r.x - p.y * r.y, p.x * r.y + p.y * r.x); }
+vec4 comb(vec2 p, vec2 d, float kind, vec2 px, vec2 py){ float q = atan(d.x, d.y) * 2.5465 + 16., a = floor(q), w = smoothstep(.25, .75, q - a), e = a * .3927, g = e + .3927; vec2 r = vec2(cos(e), sin(e)), s = vec2(cos(g), sin(g)), o = fract(mod(vec2(a, a + 1.), 16.) * .37); return mix(textureGrad(uPelt, vec3(spin(p, r) + vec2(o.x, 0.), kind), spin(px, r), spin(py, r)), textureGrad(uPelt, vec3(spin(p, s) + vec2(o.y, 0.), kind), spin(px, s), spin(py, s)), w); }
+/* fur and feathers are combed, hide and scales lie as they lie */
+vec4 lay(vec2 q, vec2 d, float kind, vec2 px, vec2 py){ if (kind > .5 && kind < 3.5) return textureGrad(uPelt, vec3(q, kind), px, py); vec4 c = comb(q, d, kind, px, py); return uFurs.y > 0. ? mix(c, comb(q * .62, d, 1., px * .62, py * .62), uFurs.y) : c; }
+void main(){
+  vec3 N0 = normalize(vN), V = normalize(uCam - vP), T = normalize(vT + 1e-5); if (uShell.x > 0. && (vI != 0 || vU < .02 || dot(N0, V) > .76 + .18 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))))) discard; bool back = dot(N0, V) < -.2; if (back) N0 = -N0;
+  int m = vI; float own = float(m - 32) / 95.; if (m > 31) m = 5; vec3 alb; float ao = 1., spec = .03, gloss = 26., hair = 0., rim = .25, wet = 0., through = 0.; vec3 N = N0; float tone = .5, high = .5;
+  vec3 wide = texture(uNoise, vO.zy * 1.3 + vO.xx * .9).rgb;
+  bool coat = m == 0 || m == 3 || m == 6 || m == 14 || m == 10, quill = m == 15, skin = (coat || m > 10) && !quill && m != 5, hoof = m == 14; if (m > 10 && !quill) m = m == 11 ? 0 : m == 12 ? 3 : 6;
+  if (skin) {
+    /* the coat, with borders that the hairs break up */
+    vec3 w = abs(normalize(vM)); w *= w; w *= w; w /= w.x + w.y + w.z; float kind = m == 3 ? 3. : m == 6 ? 2. : m == 10 ? 4. : 0., K = uFurs.x * (m == 10 && vC.a > .5 ? 2.4 : 1.); vec4 t = vec4(0.);
+    vec3 F = normalize(vF + 1e-5), ax = dFdx(vO), ay = dFdy(vO), DX = ax * K, DY = ay * K;
+    if (w.x > .04) t += lay(vO.zy * K, vec2(F.z, F.y), kind, DX.zy, DY.zy) * w.x; if (w.y > .04) t += lay(vO.xz * K + .31, vec2(F.x, F.z), kind, DX.xz, DY.xz) * w.y; if (w.z > .04) t += lay(vO.xy * K + .67, vec2(F.x, F.y), kind, DX.xy, DY.xy) * w.z;
+    t /= step(.04, w.x) * w.x + step(.04, w.y) * w.y + step(.04, w.z) * w.z; vec2 l = t.rg * 2. - 1.; high = t.b; tone = t.a; float q0 = uShell.x; if (q0 > 0. && high * .9 + tone * .5 < .42 + q0 * .55) discard;
+    /* the picture leans across the hairs (x) and along them (y) */
+    vec3 side = normalize(cross(N0, T)); /* from farther away the single hairs run together */
+    float calm = smoothstep(1.2, 3.8, log2(max(length(DX), length(DY)) * 512. + .001)); N = normalize(N0 + (side * l.x + T * l.y) * (m == 0 ? .8 : 1.3) * (1. - .45 * calm)); tone = mix(tone, .5, calm * (m == 0 || m == 10 ? .5 : .25)); high = mix(high, .55, calm * .4);
+    vec2 push = (vec2(tone, wide.g) - .5) * vec2(.05, .03); bool head = vC.a > .5; vec4 R = uRect[head ? 1 : 0]; vec2 at = vO.zy + F.zy * (push.x + push.y) * (m == 0 ? head ? .32 : 1. : .25);
+    vec3 c = vC.rgb; if (coat) { vec2 dx = ax.zy * R.zw, dy = ay.zy * R.zw, h = (at - R.xy) * R.zw; c = textureGrad(uCoatP, vec3(h, head ? 1. : 0.), dx, dy).rgb; if (head) c = mix(textureGrad(uCoatP, vec3(h, 2.), dx, dy).rgb, c, smoothstep(.42, .74, abs(vO.x) / uSize.x)); } alb = c * c; ao = coat ? vC.r : vC.a; alb *= (m == 0 || m == 10 ? mix(1., .42 + 1.16 * tone, uFurs.w) : m == 6 ? .6 + .76 * tone : .5 + .95 * tone) * (.86 + .28 * wide.r);
+    if (m == 0) { hair = 1.; spec = .1 * uFurs.z; rim = .5; ao *= mix(1., .55 + .75 * high, .8); if (q0 > 0.) { alb *= .8 + .45 * q0; ao = mix(ao, 1., .5 * q0); } } else if (m == 10) { hair = .6; spec = .16 * uFurs.z; rim = .35; ao *= .6 + .6 * high; } else if (m == 3) { spec = .22; gloss = 30.; rim = .2; ao *= .5 + .7 * high; } else if (hoof) { spec = .2; gloss = 30.; N = N0; } else { spec = .05; gloss = 12.; rim = .15; ao *= .45 + .8 * high; }
+  } else {
+    alb = vC.rgb * vC.rgb;
+    if (m == 5) {          /* a lock: a ribbon cut into single hairs, which run out one by one towards its tip */
+      /* however far away, a hair is never drawn thinner than two or three dots: fewer and thicker ones stand for many */
+      float v = vC.a, u = vU, px = fwidth(u) * 4.5, lev = max(0., ceil(log2(max(px, .01) * 2.6))), n = 4.5 * exp2(-lev), far = clamp(lev * .34, 0., 1.), x = (u + .22 * sin(v * 2.6 + own * 43.) * v) * n + own * 17., i = floor(x), f = fract(x) * 2. - 1., a = fract(sin(i * 12.9898 + own * 78.233) * 43758.5), e = fract(a * 57.31), l = .62 + .38 * a, fine = texture(uPelt, vec3(u * .5 + own * 3.7, v * .22 + own, 0.)).a;
+      float w = mix(1.25, 0., smoothstep(.25, 1., v / l)), side = 1. - abs(u); if (abs(f) > w || v > l || side < .1 * v || v < .14 * e) discard;
+      e = mix(e, .5, far * .6); fine = mix(fine, .55, far); tone = fine * .55 + e * .45; high = .5 + .5 * (1. - abs(f)); alb *= (.55 + .5 * fine + .4 * (e - .5)) * mix(.82 + .3 * v, 1., far * .7); ao = mix(mix(.78, 1., smoothstep(0., .4, v)) * (.78 + .22 * (1. - f * f)), .9, far * .7); hair = 1.; spec = .1 * uFurs.z; rim = .5; vec3 s = normalize(cross(N0, T)); N = normalize(N0 + s * (u * .4 + f * .38) * (1. - far * .8));
+    } else if (quill) {          /* one feather: a quill, a vane of slanting barbs that parts here and there, a round tip */
+      float v = vC.a, u = vU, a = abs(u), tip = sqrt(max(0., 1. - pow(max(v - .7, 0.) / .3, 2.))), id = floor(v * 11. - a * 2.5), r = fract(sin(id * 41.7 + floor(vO.z * 9.) * 7.3 + sign(u) * 3.1) * 43758.5); if (a > tip - step(.82, r) * .35 * smoothstep(.3, 1., a) * smoothstep(.1, .0, fract(v * 11. - a * 2.5))) discard;
+      float barb = .5 + .5 * sin((v * 46. - a * 11.) * 6.2832), q = smoothstep(.1, .035, a) * (1. - v * .6); tone = barb; alb *= (.86 + .16 * barb) * (.9 + .2 * wide.b) * mix(1., .72, smoothstep(.6, 1., a)); alb = mix(alb, alb * 1.7 + .015, q * .6); hair = .5; spec = .05; rim = .35; through = .35;
+      vec3 s = normalize(cross(N0, T)); N = normalize(N0 + s * u * .35);
+    } else if (m == 9) {          /* an eye: dark rim, iris with fine rays, pupil, and a clear wet skin over it that mirrors the sky. vC.a: 0 a round pupil, .5 an upright slit, 1 a bar lying down */
+      float r = vU * 1.42, v = dot(normalize(vM), normalize(vF)), h = sqrt(max(r * r - v * v, 0.)), ray = texture(uNoise, vec2(atan(v, h) * 1.3, r * .1)).b, pu = vC.a > .75 ? length(vec2(h / .56, v / .3)) : vC.a > .25 ? length(vec2(h / .13, v / .62)) : r / .36;
+      alb *= (.5 + ray) * mix(1.5, .8, smoothstep(.3, .75, r)); alb = mix(alb, vec3(.004), smoothstep(1.12, .9, pu)); alb = mix(alb, vec3(.01, .008, .007), smoothstep(.74, .88, r)); wet = 1.; rim = 0.; spec = 0.;
+    } else if (m == 1 || m == 4 || m == 7) {
+      vec3 w = abs(normalize(vM)); w /= w.x + w.y + w.z; vec3 q = vO * vec3(5., 5., 5.); vec4 a = texture(uPelt, vec3(q.zy, 5.)), b = texture(uPelt, vec3(q.xz, 5.)), c = texture(uPelt, vec3(q.xy, 5.)); tone = a.a * w.x + b.a * w.y + c.a * w.z;
+      if (m == 1) { alb *= .45 + 1.1 * tone; spec = .2; gloss = 34.; } else if (m == 4) { alb *= .72 + .5 * tone; spec = .45; gloss = 60.; } else { alb *= .6 + .8 * tone; spec = .25; gloss = 30.; } rim = .3;
+    } else if (m == 8) { alb *= .8 + .4 * wide.b; wet = .6; rim = .1; }
+    else if (m == 10) { alb *= .8 + .4 * texture(uNoise, vO.zy * 9. + vO.x).b; rim = .35; }
+    if (!skin && m != 5 && m != 9 && m != 2) ao = 1.;
+  }
+  alb *= uTint.rgb;
+  float nl = dot(N, uSunDir), nv = clamp(dot(N, V), 0., 1.), sh = shadowAt(vP, N0), sky = N.y * .5 + .5; vec3 amb = mix(uGndAmb, uSkyAmb, sky), H = normalize(uSunDir + V);
+  /* light creeps a little way round a furry edge, and a strand catches it along its length, not at a point */
+  float wrap = hair * .22, dif = max((nl + wrap) / (1. + wrap), 0.); vec3 c = alb * (uSunCol * dif * mix(.45, 1., ao) * mix(sh, 1., 0.) + amb * ao);
+  if (through > 0.) c += alb * uSunCol * through * max(-nl, 0.) * sh * vec3(1., .6, .42);
+  if (hair > 0.) { vec3 t = normalize(T + N * (tone - .5) * .9); float th = dot(t, H), tv = dot(t, uSunDir), s1 = pow(max(0., 1. - th * th), 18.), s2 = pow(max(0., 1. - th * th), 70.); c += (alb * 1.1 + .035) * uSunCol * sh * ao * (s1 * .55 + s2 * .5) * spec * 4. * smoothstep(-.1, .4, nl) + uSkyAmb * (alb * .7 + .02) * pow(1. - nv, 3.) * rim * ao * (.4 + .6 * sky); c += (alb * .5 + .05) * uSunCol * sh * pow(1. - nv, 4.) * rim * smoothstep(-.25, .5, nl) ; }
+  else { c += uSunCol * spec * pow(max(dot(N, H), 0.), gloss) * sh * ao + (uSkyAmb * .5) * pow(1. - nv, 4.) * rim * ao; }
+  if (wet > 0.) { vec3 r = reflect(-V, N0); float f = .03 + .97 * pow(1. - nv, 5.); vec3 env = mix(uGndAmb * .7, uSkyAmb * 1.5, smoothstep(-.15, .35, r.y)); c = c * (1. - f * wet) + env * (f + .035) * wet + uSunCol * smoothstep(.978, .99, dot(r, uSunDir)) * sh * wet * 1.6 + uSkyAmb * smoothstep(.93, .97, dot(r, normalize(vec3(.25, .9, .3)))) * .7 * wet; }
+  if (m == 2) c = c * .3 + alb * 1.2 + uGlow.rgb * uGlow.a * (.65 + .35 * sin(uTime * 2.4 + vO.y * 6.));
+  c = mix(c, vec3(1.6, 1.5, 1.35), uTint.a);
+  o = vec4(fog(c, vP), uFade);
+}`];
+  S.hideDepth = [HEAD + HIDEV + `
+void main(){ vec4 x, y, z; carry(x, y, z); vec4 P = vec4(aPos, 1.); gl_Position = uVP * vec4(dot(x, P), dot(y, P), dot(z, P), 1.); }`, HEAD + `void main(){}`];
+
   /* x-ray view for the shot report and the field guide */
-  S.xray = [S.skin[0], HEAD + `
+  const XRAYF = HEAD + `
 uniform vec3 uCam; uniform vec4 uTint; uniform float uMode;
-in vec3 vP; in vec3 vN; in vec4 vC; in vec3 vO; flat in int vM; out vec4 o;
+in vec3 vP; in vec3 vN; out vec4 o;
 void main(){
   vec3 N = normalize(vN), V = normalize(uCam - vP);
   float f = clamp(1. - abs(dot(N, V)), 0., 1.);
   if (uMode < .5) { float a = .085 + pow(f, 2.2) * .85; o = vec4(uTint.rgb * a, a * .35); }
   else { float d = .45 + .55 * max(dot(N, normalize(vec3(.3, .8, .4))), 0.), a = uMode > 1.5 ? .84 : 1.; o = vec4(uTint.rgb * (d + pow(f, 3.) * .7) * a, a); }
-}`];
+}`;
+  S.xray = [S.skin[0], XRAYF]; S.xrayHide = [S.hide[0], XRAYF];
 
   /* ---------------- sky ---------------- */
   const SKYF = `

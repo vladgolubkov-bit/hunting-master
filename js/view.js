@@ -61,12 +61,19 @@
   const pool = [];
   let used = 0;
   function rigid(key, m, mat, x, y, z, r, ex) { const o = pool[used] || (pool[used] = { b: new Float32Array(12) }); used++; if (o.b.length !== 12) o.b = new Float32Array(12); A.rigid(mat, o.b); o.mesh = mesh(key, m); o.nb = 1; o.x = x; o.y = y; o.z = z; o.r = r; o.tint = null; o.glow = ex && ex.glow || null; o.noCast = ex && ex.noCast; o.fade = undefined; return o; }
+  const lite = (id, m) => gpu['l_' + id] || (gpu['l_' + id] = R.mesh(m.lite));
+  /* How much of an animal anyone can make out: the share of the picture's height that it fills. Far away it wears its light copy. Close up, or through a scope, hair stands off its skin,
+     a little at first, so that nobody sees it begin */
+  function closeness(o, a, d2) {
+    const k = a.m.top * a.m.s / (2 * Math.tan((V.cam ? V.cam.fov : 1) / 2) * Math.max(1, Math.sqrt(d2))), at = { high: .1, low: .3 }[R.tier] || .15; o.fine = o.fine ? k > at * .9 : k > at; o.mesh = o.fine ? o.full : o.cast;
+    o.hairs = R.tier === 'low' || !o.fine ? 0 : k > .5 ? (R.tier === 'high' ? 7 : 5) : k > .13 ? (R.tier === 'high' ? 5 : 3) : 0; o.hair = M.smooth(.13, .3, k);
+  }
   function animalObjs(h, out) {
     for (const a of h.animals) {
       const d2 = M.dist2(a.x, a.z, eye[0], eye[2]); if (d2 > 62500) continue;
       h.pose(a);
-      const look = F.looks[a.kind.id], o = a.obj || (a.obj = { mesh: mesh('a_' + a.kind.id, a.m), b: a.P.b, nb: a.m.n, r: a.m.R * a.m.s + .4, tint: [1, 1, 1, 0], glow: look && look.glow });
-      o.x = a.x; o.y = a.y + a.m.top * a.m.s * .5; o.z = a.z; o.tint[3] = (a.flinch || 0) * .22; o.noCast = d2 > 14000; out.push(o);
+      const look = F.looks[a.kind.id], o = a.obj || (a.obj = { mesh: mesh('a_' + a.kind.id, a.m), full: mesh('a_' + a.kind.id, a.m), cast: a.m.lite && lite(a.kind.id, a.m), b: a.P.b, nb: a.m.n, r: a.m.R * a.m.s + .4, tint: [1, 1, 1, 0], glow: look && look.glow });
+      o.x = a.x; o.y = a.y + a.m.top * a.m.s * .5; o.z = a.z; o.tint[3] = (a.flinch || 0) * .22; o.noCast = d2 > 14000; out.push(o); if (o.cast) closeness(o, a, d2);
       if (a.pins && d2 < 3600) for (const p of a.pins) { m4.mul(tmp, a.P.w.subarray(p.bone * 16, p.bone * 16 + 16), p.m); m4.mul(t2, tmp, SHIFT); out.push(rigid('s_' + p.shaft, A.shaft(p.shaft), t2, a.x, a.y + 1, a.z, 2, { glow: GLOWS[p.shaft] })); }
     }
   }
@@ -202,6 +209,7 @@
   const TORN = { bush: ['#5d8038', '#9cb857'], bushRed: ['#a8401f', '#e39a3c'], sage: ['#7f8c6c', '#bcc295'], snowbush: ['#e6eefc', '#84917f'], pear: ['#6f8d52', '#93a765'], saguaro: ['#5f7c48', '#8aa05a'], thorn: ['#6f7238', '#b3a95e'], willow: ['#8a3a22', '#d4713a'], horsetail: ['#4d7a3e', '#a3c25f'] };
   /* listeners that turn hunt events into particles */
   V.watch = h => {
+    for (const k of HM.KINDS) if (h.tour && k.tour === h.ix) { const m = F.model(k.id); mesh('a_' + k.id, m); if (m.lite) lite(k.id, m); }
     /* hands, and how they close round each weapon, while the loading screen is still up */
     if (h.me) { const U = HM.hunters, l = U.LOOKS[V.me || 0]; for (const k of [1, -1]) { const q = U.hand(k, l, R.tier === 'low' ? 3 : 1); mesh(q.key, q); } for (const g of h.me.guns) { const m = A.model(g.w.model); U.holds(m); mesh('w_' + g.w.id, m); if (g.w.shaft) mesh('s_' + g.w.shaft, A.shaft(g.w.shaft)); else if (g.w.load) mesh('r_' + g.w.id, A.round(g.w.id)); } }
     hunt = h; const e = h.ev;
@@ -265,7 +273,6 @@
     if (props && props.w === w) return props.list;
     const L = [], put = (k, x, z, yaw, s, dy, r) => { const m = A.prop(k), o = { mesh: mesh('p_' + k, m), b: A.rigid(m4.trs(m4.id(), x, w.ground(x, z) + (dy || 0), z, 0, yaw, 0, s || 1)), nb: 1, x, y: w.ground(x, z) + .8, z, r: r || 2.6 }; L.push(o); return o; };
     put('tent', CAMP.tent[0], CAMP.tent[1], CAMP.tent[2] + 3.14, 1.08); put('fire', CAMP.fire[0], CAMP.fire[1], 0, 1).glow = [3.4, 1.2, .25, 1];
-    put('seat', 1.1, -12.45, 0); put('seat', -1.15, -14.9, 1.5, .9); put('seat', 3.35, -14.9, -1.5, .9);
     put('lantern', CAMP.lantern[0], CAMP.lantern[1], .3).glow = [4, 2.2, .7, 1]; put('rack', CAMP.rack[0], CAMP.rack[1], CAMP.rack[2]);
     put('boat', CAMP.boat[0], CAMP.boat[1], CAMP.boat[2], 1.05, .06);
     /* bows and a crossbow leaning on the rack */
@@ -297,16 +304,16 @@
     if (k < .001) cam.yaw = c0.yaw - look[0] * .05; V.cam = cam; camAxes(cam);
     const objs = []; for (const o of campProps(w)) objs.push(o); animalObjs(h, objs); geese(objs, F.model('duck'));
     if (k < .35) (members || []).forEach((q, i) => { const s = CAMP.seats[i % 4], X = s[0], Z = s[1], yaw = Math.atan2(CAMP.fire[0] - X, CAMP.fire[1] - Z); hunterObjs(q.id, { x: X, y: w.ground(X, Z) - .02, z: Z, yaw, pitch: 0, sit: 1, w: q.w, color: q.color, look: Math.sin(t * .4 + i * 2) * .5 }, objs, dt); });
+    for (const q of w.veg) if (q.kind === 'block') q.count = mode === 'chest' ? 1 : 0;      /* the block it stands on */
     if (chest) chestObj(w, chest, objs, dt);
     flames(w, dt); drawParts(dt);
     R.render({ t, cam, objs, vm: [], dyn, sh0: mode === 'chest' ? 6 : 17, sh1: 80, post });
   };
 
-  /* ---------------- chest on its stump. c: {id, shake, open, glow, color} ---------------- */
+  /* ---------------- chest on its block. c: {id, shake, open, glow, color} ---------------- */
   const CP = {};
   function chestObj(w, c, out, dt) {
     const m = A.chest(c.id), P = CP[c.id] || (CP[c.id] = A.newPose(m)), x = CAMP.chest[0], z = CAMP.chest[1], y = w.ground(x, z) + .3;
-    const st = V.stump || (V.stump = { mesh: R.mesh(HM.models.veg('stump').lods[0]), parent: [-1], pos: [[0, 0, 0]] }), o = pool[used] || (pool[used] = { b: new Float32Array(12) }); used++; A.rigid(m4.trs(tmp, x, y - .5, z, 0, .4, 0, 1), o.b); o.b[0] *= 1.75; o.b[2] *= 1.75; o.b[8] *= 1.75; o.b[10] *= 1.75; o.mesh = st.mesh; o.nb = 1; o.x = x; o.y = y; o.z = z; o.r = 1.5; o.tint = o.glow = null; o.noCast = false; out.push(o);
     const s = c.shake || 0, op = c.open || 0, jump = c.drop || 0;
     P.r.fill(0); P.r[3] = -M.smooth(0, 1, op) * 1.95 - s * Math.abs(Math.sin(V.t * 31)) * .07;
     m4.trs(tmp, x + Math.sin(V.t * 47) * .012 * s, y + jump * 1.4 + Math.abs(Math.sin(V.t * 23)) * .02 * s, z, Math.sin(V.t * 39) * .02 * s, .32 + (1 - Math.min(1, jump + 0)) * 0 + Math.sin(V.t * 43) * .025 * s, Math.sin(V.t * 51) * .02 * s, 1);
@@ -347,9 +354,9 @@
     const organ = (draw, g, o, s, tint, mode) => { const q = F.toWorld(P, o.b, F.rel(m, o.b, o.p)); draw({ mesh: mesh('o_' + g, organs[g]), b: A.rigid(m4.trs(m4.id(), q[0], q[1], q[2], 0, Math.PI, 0, o.r * s)), nb: 1, tint }, mode || 'organ'); };
     const c = R.icon(w, h, (draw, set) => {
       const Vm = m4.id(), Q = m4.id(), VP = m4.id(); m4.ortho(Q, -hh * asp, hh * asp, -hh, hh, .1, 60); m4.view(Vm, cx, cy, -20, 0, 0, 1, 0); m4.mul(VP, Q, Vm); set(VP, [cx, cy, -20]);
-      const body = { mesh: mesh('a_' + kid, m), b: P.b, nb: m.n, glow: L && L.glow };
+      const body = { mesh: mesh('a_' + kid, m), b: P.b, nb: m.n, glow: L && L.glow, hairs: 7 };
       if (mode === 'body') { draw(body); return; }
-      body.tint = [.95, .9, .8, 0]; draw(body, 'xray'); organ(draw, 'ball', m.lung, .92, [.13, .43, 1.05, 0], 'lung'); organ(draw, 'heart', m.heart, 1, [1, .2, .14, 0]); organ(draw, 'ball', m.brain, 1, [1, .74, .22, 0]);
+      body.tint = [.95, .9, .8, 0]; body.hairs = 0; draw(body, 'xray'); organ(draw, 'ball', m.lung, .92, [.13, .43, 1.05, 0], 'lung'); organ(draw, 'heart', m.heart, 1, [1, .2, .14, 0]); organ(draw, 'ball', m.brain, 1, [1, .74, .22, 0]);
     });
     /* rest-pose model point (x sideways, y up, z forward) to picture fraction; the animal faces right */
     const at = p => [.5 + (p[2] + cx) / (hh * asp * 2), .5 - (p[1] - cy) / (hh * 2)];

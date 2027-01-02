@@ -23,6 +23,8 @@
       },
       dirt: (x, z, n) => M.smooth(9, 4.5, Math.hypot(x, z + 16) + n.n2(x * .5, z * .5) * 2.5),
       grass: (x, z, n) => .82 + .5 * n.fbm(x * .05, z * .05, 3) - .95 * M.smooth(9, 5, Math.hypot(x, z + 16)),
+      /* three trunks to sit on round the fire, and the block for the chest */
+      marks: [{ k: 'log', shape: 'log', x: 1.1, z: -12.45, s: .82, yaw: 1.571 }, { k: 'log', shape: 'log', x: -1.15, z: -14.9, s: .76, yaw: 3.071 }, { k: 'log', shape: 'log', x: 3.35, z: -14.9, s: .76, yaw: .071 }, { k: 'block', x: 2.55, z: -18.4 }],
       trees: { gap: 6.4, dens: (x, z, n) => .5 + n.fbm(x * .018, z * .018, 3) * 1.3 - M.smooth(25, 13, Math.hypot(x, z + 17)) * 3 - M.smooth(16, 4, Math.abs(x - 2)) * M.smooth(-30, 10, z) * 2, kinds: [['pine', 4], ['pineB', 4], ['birch', 2.2], ['maple', 2.4], ['oak', 1]] },
       plants: [['bush', 130, .7, 1.2], ['bushRed', 90, .7, 1.2], ['fern', 500, .7, 1.4], ['fernGold', 380, .7, 1.4], ['flower', 260, .8, 1.3], ['rock', 90, .4, 1.3], ['boulder', 16, .6, 1.2], ['log', 12, .8, 1.1], ['stump', 16, .8, 1.1]],
       shore: [['reed', 110, .8, 1.25]],
@@ -300,11 +302,11 @@
       return true;
     }
     plant(B, ns, r) {
-      const out = {}, sp = this.spawn, st = this, VARY = HM.stone ? HM.stone.vary : {}, SOLO = HM.stone ? HM.stone.solo : {}, base = {}; for (const Q of [VARY, SOLO]) for (const k in Q) Q[k].forEach(n => { base[n] = k; });
+      const out = {}, sp = this.spawn, st = this, VARY = HM.stone ? HM.stone.vary : {}, SOLO = HM.stone ? HM.stone.solo : {}, base = {}; for (const Q of [VARY, SOLO]) for (const k in Q) Q[k].forEach(n => { base[n] = k.replace(/^(log|stump)(Moss|Dry)$/, '$1'); });
       /* o: a landmark put there on purpose. yaw which way it faces, y how far above the ground, hs its height */
       const put = (kind, x, z, s, hs, o) => {
         /* rocks come in a few shapes: the place decides which one lies there */
-        const V = SOLO[kind] && this.slope(x, z) > .2 ? SOLO[kind] : VARY[kind], shape = V ? V[((Math.imul(Math.round(x * 8), 73856093) ^ Math.imul(Math.round(z * 8), 19349663)) >>> 5) % V.length] : kind;
+        const V = SOLO[kind] && this.slope(x, z) > .2 ? SOLO[kind] : (kind === 'log' || kind === 'stump') && VARY[kind + (B.wood || '')] || VARY[kind], shape = o && o.shape ? o.shape : V ? V[((Math.imul(Math.round(x * 8), 73856093) ^ Math.imul(Math.round(z * 8), 19349663)) >>> 5) % V.length] : kind;
         const y = this.h(x, z), l = out[shape] || (out[shape] = []); let a = o && o.yaw !== undefined ? o.yaw : r() * TAU;
         let sink = o ? -(o.y || 0) : SOLID[kind] ? Math.min(.35, this.slope(x, z) * .4 * s) : .03; const tone = o && o.tone !== undefined ? o.tone : r() * 2 - 1; if (!hs) hs = .88 + r() * .26;
         /* no tree stands in the middle of a rock, and no rock lies around a tree */
@@ -332,7 +334,7 @@
         const b = SNAG[kind], g = b ? this.cell(x, z) : -1; if (g >= 0) this.gb[g].push({ x, z, r: b[0] * s + (b[1] ? .34 : .15), k: kind, hard: b[1], firm: b[2] });
       };
       const free = (x, z, e) => { for (const t of this.taken) if (M.dist2(x, z, t[0], t[1]) < (t[2] + e) * (t[2] + e)) return false; return !B.keep || !B.keep(x, z, e); };
-      for (const q of B.marks || []) { put(q.k, q.x, q.z, q.s || 1, q.hs || 1, { yaw: q.yaw || 0, y: q.on ? this.slab(q.x, q.z, 1e9, false) - q.on - this.h(q.x, q.z) : q.abs === undefined ? q.y || 0 : q.abs - this.h(q.x, q.z), on: q.on, bury: q.bury, tone: q.tone || 0 }); if (q.keep) this.taken.push([q.x, q.z, q.keep]); }
+      for (const q of B.marks || []) { put(q.k, q.x, q.z, q.s || 1, q.hs || 1, { yaw: q.yaw || 0, y: q.on ? this.slab(q.x, q.z, 1e9, false) - q.on - this.h(q.x, q.z) : q.abs === undefined ? q.y || 0 : q.abs - this.h(q.x, q.z), on: q.on, bury: q.bury, shape: q.shape, tone: q.tone || 0 }); if (q.keep) this.taken.push([q.x, q.z, q.keep]); }
       /* clumps in a certain place: [kind, x, z, how far, how many, smallest, largest] */
       for (const q of B.groves || []) for (let k = 0, tries = 0; k < q[4] && tries < q[4] * 12; tries++) { const a = r() * TAU, d = Math.sqrt(r()) * q[3], x = q[1] + Math.cos(a) * d, z = q[2] + Math.sin(a) * d; if (this.h(x, z) < (q[7] === undefined ? .35 : q[7]) || this.slope(x, z) > 1 || !free(x, z, .4)) continue; put(q[0], x, z, q[5] + r() * (q[6] - q[5])); k++; }
       const T = B.trees, lim = this.half - 8;

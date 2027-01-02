@@ -76,7 +76,10 @@
   Object.assign(SOLID, { acacia: [.34, 2.6], acaciaB: [.24, 1.6], baobab: [2.45, 9], termite: [.85, 2.1], kopje: [3, 3.6], tor: [1.7, 2.4], granite: [1.1, 1.2] }); Object.assign(STONE, { termite: 1, kopje: 1, tor: 1, granite: 1 }); Object.assign(COVER, { thorn: 1.3, tall: 1.05 }); Object.assign(SNAG, { thorn: [.9, 1, 0] }); Object.assign(BIG, { acacia: 5, acaciaB: 3, baobab: 4.4, kopje: 3.4, tor: 1.9, termite: 1 });
 
   const HOLE = [24, 6], RIVER = [[-176, 96], [-120, 74], [-70, 84], [-34, 52], [8, 40], [26, 22], [24, 6], [44, -22], [34, -58], [62, -92], [104, -104], [176, -150]], LOOK = [-60, 14], DEN = [82, 62];
+  /* what fallen wood looks like: bleached and bare, or under moss */
+  BIOMES.swamp.wood = 'Moss';
   BIOMES.savanna = {
+    wood: 'Dry',
     draw: [[24, 6, 38]], seed: 6203, water: 0, spawn: [0, -126, 0],
     height(x, z, n) {
       let h = 3 + 3.2 * n.fbm(x * .0085, z * .0085, 4) + .45 * n.fbm(x * .045, z * .045, 3); h = Math.max(h, 1.3);
@@ -283,6 +286,7 @@
   const FALL = [-55.2, 73.6], BROOK = [[-50, 66], [-45, 44], [-49, 20], [-42, -6], [-26, -22]], SHRINE = [76, 24], ROAD = [[0, -150], [0, -126], [3, -98], [0, -62]], ROAD2 = [[6, -96], [38, -74], [70, -40], [76, 14]], ROAD3 = [[-2, -90], [-40, -74], [-82, -46], [-96, -8]];
   const box = (x, z, cx, cz, a, c) => Math.max(Math.abs(x - cx) - a, Math.abs(z - cz) - c);
   BIOMES.jungle = {
+    wood: 'Moss',
     draw: [[0, -24, 52], [-62, -92, 24], [52, -84, 24]], wade: .5, murmur: { pts: [[-52, 69]], reach: 95, white: 1, type: 'bandpass', f: 900, q: .35, v: .55 }, seed: 7331, water: 0, spawn: [0, -124, 0],
     height(x, z, n) {
       let h = 2.9 + 4 * n.fbm(x * .0095, z * .0095, 4) + .6 * n.fbm(x * .045, z * .045, 3); h = Math.max(h, 1 + .25 * n.n2(x * .05, z * .05));
@@ -387,6 +391,7 @@
   const SPRING = [64, 4, 15], MELT = [6, 92], RUN = [[60, 16], [52, 38], [40, 62], [30, 84]], GRAVES = [-78, 26], RING = [-56, -56], HUTS = [38, -72];
   const front = (x, n) => 104 + 13 * n.fbm(x * .016 + 3, 5, 3) + 5 * n.n2(x * .07, 9);
   BIOMES.steppe = {
+    wood: 'Dry',
     draw: [[64, 4, 34], [6, 68, 34]], gust: [66, 19, 22], murmur: { pts: [[64, 4]], reach: 34, f: 600, v: .16, blub: 1 }, seed: 8117, water: 0, spawn: [0, -126, 0],
     height(x, z, n) {
       let h = 3.4 + 6.5 * n.fbm(x * .0078, z * .0078, 4) + .8 * n.fbm(x * .035, z * .035, 3); h = Math.max(h, 1.1 + .2 * n.n2(x * .05, z * .05));

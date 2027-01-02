@@ -20,7 +20,7 @@
   /* ---------------- from a distance function to a mesh ----------------
      One corner goes into every small cube the surface runs through, to the spot where the faces that pass through it meet, so that
      edges stay crisp (dual contouring). f(x, y, z) is below zero inside. lo, hi: the box, h: the size of a cube, o.cut: nothing is drawn below that height (or where it says yes),
-     o.col(p, n, open, edge): the colour there; open 1 to 0 in a cleft, edge above zero on a ridge and below it in a groove. o.uv(p, n): where on the picture of signs.
+     o.col(p, n, open, edge): the colour there; open 1 to 0 in a cleft, edge above zero on a ridge and below it in a groove. o.uv(p, n): where on the picture of signs. o.even: nobody asks for edge.
      Comes back as two meshes, the second with cubes twice as large. Each corner of the first knows where it goes as one turns into the other */
   const DY = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]], EDGE = [[0, 1, 0], [2, 3, 0], [4, 5, 0], [6, 7, 0], [0, 2, 1], [1, 3, 1], [4, 6, 1], [5, 7, 1], [0, 4, 2], [1, 5, 2], [2, 6, 2], [3, 7, 2]];
   function mould(f, lo, hi, h, o) {
@@ -63,7 +63,7 @@
       for (let q = 0; q < used.length; q++) {
         const k = used[q]; if (k < 0) continue; const x = m.P[q * 3], y = m.P[q * 3 + 1], z = m.P[q * 3 + 2], a = m.N[q * 3], b = m.N[q * 3 + 1], c = m.N[q * 3 + 2];
         let shut = 0; for (let i = 1, w = .5; i < 5; i++, w *= .62) { const d = i * (o.reach || .11); shut += Math.max(0, d - Math.max(0, g(x + a * d, y + b * d, z + c * d))) / d * w; }
-        const edge = (f(x + e, y, z) + f(x - e, y, z) + f(x, y + e, z) + f(x, y - e, z) + f(x, y, z + e) + f(x, y, z - e)) / 6 / e - f(x, y, z) / e, p = [x, y, z], r = o.col(p, [a, b, c], 1 - M.sat(shut * .8), edge);
+        const edge = o.even ? 0 : (f(x + e, y, z) + f(x - e, y, z) + f(x, y + e, z) + f(x, y - e, z) + f(x, y, z + e) + f(x, y, z - e)) / 6 / e - f(x, y, z) / e, p = [x, y, z], r = o.col(p, [a, b, c], 1 - M.sat(shut * .8), edge);
         pos.set(p, k * 3); nor[k * 4] = a * 127; nor[k * 4 + 1] = b * 127; nor[k * 4 + 2] = c * 127; nor[k * 4 + 3] = (r[3] || 0) * 63; for (let i = 0; i < 3; i++) col[k * 4 + i] = M.sat(r[i]) * 255;
         if (uv) { const t = o.uv(p, [a, b, c]); uv[k * 2] = M.sat(t[0]) * 65535; uv[k * 2 + 1] = M.sat(t[1]) * 65535; }
         if (to) mor.set(p, k * 3);
@@ -348,4 +348,54 @@
     const f = (x, y, z) => { let d = 1e9; for (let k = 0; k < N; k++) { const a = C[k], b = C[k + 1], ux = b[0] - a[0], uy = b[1] - a[1], t = M.clamp(((x - a[0]) * ux + (y - a[1]) * uy) / (ux * ux + uy * uy), 0, 1), e = hyp(x - a[0] - ux * t, y - a[1] - uy * t, z * .94) - a[2] - (b[2] - a[2]) * t; if (e < d) d = e; } if (d > 1.6 || d < -2) return d; const q = n3(x * .42, y * .3, z * .42), g = n3(x * .95 + 5, y * .5, z * .95); return d - .85 * q - .42 * Math.round(g * 2.2) / 2.2 - .16 * fbm3(x * .9, y * .9, z * .9, 2); };
     return K.entry(mould(f, [-11.4, -1.6, -5], [11.4, 12.8, 5], .62, { cut: -1, reach: .5, slack: 1.7, col: (p, n, open, edge) => ice(p, n, open, edge * .6, 0, 1) }), [1, .2, .8, 0], '#ffffff', calm, Object.assign({ near: 110, hem: 1.5 }, frozen));
   });
+
+  /* ---------------- fallen trunks and stumps, cut out of the same stuff ----------------
+     Bark and the fibres of the wood come from the shader, which is told how the trunk lies (wood). The fourth number of a colour says where the bark is gone: 1 bare wood,
+     and on a face that looks along the trunk the rings of the years. o.a, o.b: bark, light and dark, o.wood: wood without bark, o.end: a cut, o.bald: how much of the bark has come off */
+  const ring = (a, n, s) => .5 * n3(Math.cos(a) * n + s, Math.sin(a) * n, s * 1.7), worn2 = (o, seed) => { const A = hx(o.a), B = hx(o.b), W = hx(o.wood), E = hx(o.end); return (p, n, open, edge, bald, cut, deep) => {
+    const k = M.sat(.5 + .8 * fbm3(p[0] * 2.3 + seed, p[1] * 2.3, p[2] * 1.1, 2)), c = mix(mix(B, A, k), mix(W, E, cut), bald), q = (.5 + .5 * open) * (1 + M.clamp(edge * .5, -.15, .15)) * (1 - .55 * deep); return [c[0] * q, c[1] * q, c[2] * q, bald]; }; };
+  /* A trunk along z, its middle .25 above the ground. o.ends: how it ends at the back and in front: 0 sawn, above 0 torn, and how far the splinters reach; o.roots: the plate of roots it was torn out with;
+     o.stubs: what is left of its branches [where, which way up, length, thickness]; o.hollow: how deep it is hollow in front; o.bend: how crooked */
+  function trunk(seed, o, h) {
+    const r = M.rng(seed), L0 = -1.62, L1 = 1.7, o1 = seed * .37, R = z => M.lerp(.29, .225, (z - L0) / (L1 - L0)) + (o.roots ? .2 * Math.exp(-Math.max(0, z - L0) * 5) : .02 * Math.exp(-Math.max(0, z - L0) * 4)), cx = z => o.bend * Math.sin((z + .4) * 1.1) * .12, cy = z => .25 + .03 * Math.sin(z * 1.7 + seed), paint = worn2(o, seed);
+    const arms = []; if (o.roots) for (let k = 0; k < 7; k++) { const a = k * .9 + r() * .5, l = .3 + r() * .24; arms.push([Math.sin(a) * .2, .25 + Math.cos(a) * .2, L0 + .16, Math.sin(a) * (.2 + l), Math.max(.03, .25 + Math.cos(a) * (.2 + l)), L0 - .02 - r() * .22, .1, .028]); }
+    for (const [z, a, l, t] of o.stubs || []) { const s = Math.sin(a), c = Math.cos(a); arms.push([cx(z) + s * .12, cy(z) + c * .12, z, cx(z) + s * (.2 + l), cy(z) + c * (.2 + l), z + .1 + l * .35, t, t * .72]); }
+    const rod = (x, y, z, a) => { const ux = a[3] - a[0], uy = a[4] - a[1], uz = a[5] - a[2], X = x - a[0], Y = y - a[1], Z = z - a[2], t = M.clamp((X * ux + Y * uy + Z * uz) / (ux * ux + uy * uy + uz * uz), 0, 1); return hyp(X - ux * t, Y - uy * t, Z - uz * t) - a[6] - (a[7] - a[6]) * t; };
+    /* how much of the bark is gone at a spot. It comes off in long strips */
+    const bald = (a, z) => o.bald > .98 ? 1 : M.sat((.5 + .9 * ring(a, 1.3, o1 + z * .55) + .35 * n3(a * 2, z * 2.2, o1) - (1 - o.bald)) * 9);
+    const tear = (a, q, e, s) => e ? e * (.55 + .9 * ring(a, 2.2, s) + .5 * ring(a, 5, s + 3) - .6 * q) : 0;
+    const f = (x, y, z) => {
+      const X = x - cx(z), Y = y - cy(z), q = hyp(X, Y); if (q > 1.35 || z < L0 - .6 || z > L1 + .5) return Math.max(q - 1.2, .2); const a = Math.atan2(X, Y), b = bald(a, z), R0 = R(z); let d = q - R0 * (1 + .1 * ring(a, 1, o1)) + .018 * b - .02 * n3(X * 4 + o1, Y * 4, z * 1.3);
+      const u = q / R0, z0 = L0 + (o.roots ? .06 - .12 * u * u : tear(a, u, o.ends[0], o1)) + .03 * X, z1 = L1 - tear(a, u, o.ends[1], o1 + 5) - .05 * X; d = smax(d, z0 - z, o.roots ? .12 : o.ends[0] ? .01 : .02); d = smax(d, (z - z1) * (o.ends[1] ? .55 : 1), o.ends[1] ? .01 : .02);
+      if (q < R0 * 1.1 + .62 && (q > R0 * .8 || o.roots)) for (const k of arms) d = smin(d, rod(x, y, z, k), .07);
+      if (o.hollow) { const i = R0 * (.7 + .16 * ring(a, 2, o1 + 9)), e = z - (L1 - o.hollow); if (e > -.3) d = smax(d, -Math.max(q - i, -e), .03); }
+      return d;
+    };
+    return mould(f, o.roots ? [-1.1, -.3, L0 - .5] : [-.75, -.2, L0 - .5], o.roots ? [1.1, 1.3, L1 + .2] : [.75, .95, L1 + .2], h, { cut: -9, floor: -.05, reach: .05, slack: 1.6, col(p, n, open, edge) {
+      const [x, y, z] = p, X = x - cx(z), Y = y - cy(z), q = hyp(X, Y), a = Math.atan2(X, Y), R0 = R(z), out = q > R0 * .8, face = M.sat((Math.abs(n[2]) - .62) * 5), end = !o.roots && z < L0 + .5 || z > L1 - .8 ? face : 0, inn = out ? 0 : 1, stub = q > R0 * 1.25 ? sm(.55, .9, hyp(n[0], n[1])) * 0 + M.sat((q - R0 - .1) * 6) * M.sat(((n[0] * X + n[1] * Y) / (q || 1) - .8) * 6) : 0, b = Math.max(bald(a, z), end, inn * (o.hollow || end), stub);
+      return paint(p, n, open, edge, b, Math.max(end, stub), o.hollow && inn && z > L1 - o.hollow - .1 && !end ? .8 : 0); } });
+  }
+  /* A stump. o.top: 0 sawn (in two steps, with the torn strip between them where the tree broke off), above 0 a jagged crown, and how high; o.h: its height, o.roots: how many, o.hollow */
+  function stump(seed, o, h) {
+    const r = M.rng(seed), o1 = seed * .53, paint = worn2(o, seed), lean = r() * TAU, lx = Math.sin(lean), lz = Math.cos(lean), arms = []; for (let k = 0; k < o.roots; k++) { const a = k / o.roots * TAU + (r() - .5) * .6, l = .5 + r() * .34, b = a + (r() - .5) * .5; arms.push([Math.sin(a) * .2 * (o.wide || 1), .17, Math.cos(a) * .2 * (o.wide || 1), Math.sin(b) * l * (o.wide ? 1.25 : 1), -.1 - r() * .06, Math.cos(b) * l * (o.wide ? 1.25 : 1), .12, .045]); }
+    const rod = (x, y, z, a) => { const ux = a[3] - a[0], uy = a[4] - a[1], uz = a[5] - a[2], X = x - a[0], Y = y - a[1], Z = z - a[2], t = M.clamp((X * ux + Y * uy + Z * uz) / (ux * ux + uy * uy + uz * uz), 0, 1); return hyp(X - ux * t, Y - uy * t, Z - uz * t) - a[6] - (a[7] - a[6]) * t; };
+    const W = o.wide || 1, R = y => W * (.315 + .2 * Math.pow(M.sat(1 - y / .42), 2.2)), bald = (a, y) => o.bald > .98 ? 1 : M.sat((.5 + .9 * ring(a, 1.5, o1 + y * .8) + .3 * n3(a * 2, y * 3, o1) + .5 * sm(.25, o.h, y) - .25 - (1 - o.bald)) * 9), top = (x, z, a, q) => { const k = x * lx + z * lz; if (o.top) return o.h + o.top * (.5 + 1.1 * ring(a, 2.4, o1) + .55 * ring(a, 6, o1 + 2)) * (.35 + .65 * sm(.05, .28, q)); if (o.flat) return o.h + .012 * ring(a, 1.3, o1); return o.h + (k > .03 ? 0 : -.055) + .05 * k + (Math.abs(k - .03) < .035 ? .05 + .09 * Math.max(0, n3(x * 22, z * 22, o1)) : 0); };
+    const f = (x, y, z) => { const q = hyp(x, z); if (q > 1.05 * (o.wide ? 1.5 : 1) || y > o.h + o.top * 1.9 + .3) return Math.max(q - .95 * (o.wide ? 1.5 : 1), .2); const a = Math.atan2(x, z), b = bald(a, y); let d = q - R(y) * (1 + .11 * ring(a, 1.2, o1)) + .018 * b - .02 * n3(x * 4 + o1, y * 1.6, z * 4); for (const k of arms) d = smin(d, rod(x, y, z, k), .1); d = smax(d, (y - top(x, z, a, q)) * (o.top ? .5 : 1), .012); if (o.hollow && q < .35) { const i = .17 + .05 * ring(a, 2, o1 + 4); d = smax(d, -Math.max(q - i, o.h - o.hollow - y), .03); } return d; };
+    const B = o.wide ? 1.55 : 1; return mould(f, [-B, -.5, -B], [B, o.h + o.top * 1.9 + .25, B], h, { cut: -.3, reach: .05, slack: 1.7, col(p, n, open, edge) { const [x, y, z] = p, q = hyp(x, z), a = Math.atan2(x, z), face = M.sat((n[1] - .6) * 5) * sm(.34 * W, .29 * W, q) * sm(o.h - .25, o.h - .12, y), inn = o.top || o.hollow ? sm(.27, .22, q) * sm(.1, .2, y) : 0, b = Math.max(y > .02 && q < .42 * W ? bald(a, y) : 0, face, inn); return paint(p, n, open, edge, b, face, o.hollow && q < .2 && y < o.h - .06 ? .75 : o.top && inn ? .25 : 0); } });
+  }
+  /* shelves of fungus on the side of a trunk, and a few mushrooms. at: [x, y, z, which way it faces, size] */
+  const shelf = (b, [x, y, z, a, s], c, c2) => { const mk = b.mark(), s0 = Math.sin(a), c0 = Math.cos(a), n = 6, rim = [], low = []; for (let k = 0; k <= n; k++) { const t = -1.45 + 2.9 * k / n, X = Math.sin(a + t), Z = Math.cos(a + t); rim.push(b.v(x + X * s, y, z + Z * s, c2)); low.push(b.v(x + X * s * .9, y - s * .16, z + Z * s * .9, shade(c2, .7))); } const top = b.v(x - s0 * s * .2, y + s * .26, z - c0 * s * .2, c), bot = b.v(x - s0 * s * .2, y - s * .3, z - c0 * s * .2, shade(c, .5)); for (let k = 0; k < n; k++) { b.t(top, rim[k], rim[k + 1]); b.t(rim[k], low[k], low[k + 1]); b.t(rim[k], low[k + 1], rim[k + 1]); b.t(bot, low[k + 1], low[k]); } b.smooth(mk[0], mk[1]); };
+  const grown = (l, list, c, c2) => { if (!list) return l; const b = new MB(), A = hx(c), B = hx(c2); for (const q of list) shelf(b, q, A, B); const m = b.firm().done(); for (let i = 3; i < m.nor.length; i += 4) m.nor[i] = 63; return l.map(k => K.join(k, Object.assign({}, m, { mor: null, uv: null }))); };
+  const OAK = { a: '#7a6654', b: '#4c3d31', wood: '#a58867', end: '#c8a677' }, GREY2 = { a: '#a39a8c', b: '#7c7367', wood: '#aaa294', end: '#b5a78e' }, WET = { a: '#5f5343', b: '#39312a', wood: '#7f6a50', end: '#9a7d57' };
+  const LIES = { near: 30, hem: 0, r: 1.95, h: .66, wood: new Float32Array([1, .25, .27, 1.9]), mat: [.35, .03, .3, 0] }, STANDS = { near: 30, hem: 0, wood: new Float32Array([2, 0, .34, 1.9]), mat: [.35, .03, .3, 0] };
+  const wooden = (style, tint, skin, over, wear, bald, fungus) => {
+    const T = (o) => Object.assign({}, tint, o), lay = (seed, o, sh) => K.entry(grown(trunk(seed, T(o), .076), fungus && sh, ...(fungus || [])), skin, over, wear, LIES), stand = (seed, o, sh) => { const d = K.hem(K.entry(stump(seed, T(o), .066), skin, over, wear, STANDS), .35); d.lods = grown(d.lods, fungus && sh, ...(fungus || [])); return d; };
+    set('log' + style, [[811, { bald: bald[0], bend: .5, ends: [0, 0], stubs: [[-.5, .9, .1, .06], [.35, -1, .24, .05], [1.05, .25, .07, .045]] }, [[-.26, .3, -.2, -1.5, .1], [-.27, .36, .02, -1.5, .07], [.25, .32, .6, 1.5, .08]]], [815, { bald: bald[1], bend: -1, roots: 1, ends: [0, .5], stubs: [[.1, -.75, .3, .055], [.75, 1.2, .1, .05]] }, [[.27, .34, -.5, 1.5, .09], [.25, .26, .3, 1.55, .07]]], [819, { bald: bald[2], bend: .3, ends: [.3, .22], hollow: .9, stubs: [[-.8, .3, .16, .06]] }, [[-.27, .34, .1, -1.55, .09], [.27, .4, -.6, 1.4, .07], [.28, .3, -.48, 1.5, .1]]]], lay);
+    set('stump' + style, [[831, { bald: bald[0], h: .5, top: 0, roots: 5 }, [[.3, .28, .1, 1.3, .1], [.31, .36, 0, 1.55, .075]]], [835, { bald: bald[1], h: .42, top: .42, roots: 6, hollow: .12 }, [[-.32, .3, 0, -1.5, .1]]], [839, { bald: bald[2], h: .36, top: 0, roots: 6, hollow: .2 }, [[0, .24, .34, 0, .09], [.1, .3, .32, .3, .06]]]], stand);
+  };
+  wooden('', OAK, [4, .4, 1, .34], '#566b2e', [.55, 0, 0, .7], [.16, .3, .42], ['#c98a4a', '#eadcc0']);
+  /* the block the chest stands on in camp */
+  set('block', [[843, { h: .31, top: 0, flat: 1, roots: 7, bald: .06, wide: 2.15 }]], (seed, o) => K.hem(K.entry(stump(seed, Object.assign({}, OAK, o), .06), [4, .4, 1, .3], '#566b2e', [.5, 0, 0, .7], Object.assign({}, STANDS, { wood: new Float32Array([2, 0, .72, 1.6]) })), .35));
+  wooden('Moss', WET, [4, .4, 1, .62], '#37551f', [.35, 0, 0, .9], [.1, .2, .3], ['#b9702f', '#e6c996']);
+  wooden('Dry', GREY2, [4, .4, 1, 0], '#808080', [.1, 0, 0, .35], [.86, .95, 1]);
 })(typeof window !== 'undefined' ? window : globalThis);

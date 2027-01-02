@@ -77,12 +77,17 @@
 
   /* ---------- hunts ---------- */
   const frame2 = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
+  /* Shaping an animal takes a moment. Every kind that a tour can bring is made before the hunt begins, so that no pack that turns up later makes the picture stop:
+     in the camp a little at a time, for the tour that was played last or opened last, and whatever is missing while the tour loads */
+  const kindsOf = ix => HM.KINDS.filter(k => k.tour === ix).map(k => k.id); let ahead = null, aheadOf = -1, rest = 0;
+  const prepare = dt => { const p = HM.save.p; if (!p || dt > .06) return; const ix = A.last === undefined ? p.open - 1 : A.last; if (ix !== aheadOf) { aheadOf = ix; ahead = HM.fauna.prepare(kindsOf(Math.min(7, ix))); rest = 2.5; } if (ahead && (rest -= dt) <= 0) { rest = .12; if (ahead.next().done) ahead = null; } };
   A.startHunt = ix => { if (A.mode !== 'camp' || !PT.leads() || PT.running() || HM.save.p.open <= ix) return; if (newer) { A.renew(); return; } A.launch(ix, Math.floor(Math.random() * 1e9), 'h' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), false); };
   /* a walk through a tour that is still shut: two minutes, alone, and nothing that happens there counts */
   A.scout = ix => { if (A.mode !== 'camp' || !HM.TOURS[ix] || HM.save.p.open > ix) return; if (newer) { A.renew(); return; } A.launch(ix, Math.floor(Math.random() * 1e9), '', false, true); };
   A.joinHunt = () => { const r = PT.running(); if (!r || A.mode !== 'camp') { UI.toast('That hunt is over.'); return; } if (newer) { A.renew(true); return; } A.launch(r.ix, +r.seed || 1, r.id, true); };
   A.launch = async (ix, seed, id, join, scout) => {
-    A.mode = 'load'; UI.close(); ['panel', 'nav', 'top', 'open'].forEach(UI.drop); if (!A.touch) I.lock(); const T = HM.TOURS[ix]; S.wake(); S.horn(); UI.loading(T.name, T.place, T.story); await frame2();
+    A.mode = 'load'; UI.close(); ['panel', 'nav', 'top', 'open'].forEach(UI.drop); if (!A.touch) I.lock(); const T = HM.TOURS[ix]; S.wake(); S.horn(); UI.loading(T.name, T.place, T.story); await frame2(); A.last = ix;
+    { let t = performance.now(); for (const g = HM.fauna.prepare(kindsOf(ix)); !g.next().done;) if (performance.now() - t > 400) { await new Promise(r => setTimeout(r, 0)); t = performance.now(); } }
     const p = HM.save.p, w = A.worlds[T.id] || (A.worlds[T.id] = new HM.World(T.id)); V.world(w); V.at = T.id;
     const mates = PT.list().length - 1, h = new HM.Hunt({ tour: T, ix, world: w, seed: (seed ^ (join ? Date.now() : 0)) >>> 0, host: !join, meId: PT.id(), size: 1, spot: join ? 1 + mates % 3 : 0, loadout: p.slots.map(s => s && { id: s, lv: p.level[s] || 1 }) });
     A.hunt = h; V.flag = null; h.stat.party = 1; V.watch(h); wire(h); if (scout) { h.scout = true; h.left = Math.min(h.left, 120); } else { PT.begun(h, ix, seed, id, join); PT.advert(); } S.scene(T.id); S.arm(h.me.guns.map(g => g.w)); I.reset(); A.paused = false; hurt = 0; HD.show(h, A.touch); A.mode = 'hunt'; last = 0; R.scale = Math.min(R.scale, 1);
@@ -166,7 +171,7 @@
       dim = M.damp(dim, A.paused ? .45 : 0, 10, dt); V.huntFrame(h, dt, h.others, { hurt: Math.max(hurt * .8, me.down > 0 ? .7 : (1 - me.hp / 100) * .35), dim: dim + (me.down > 0 ? .3 : 0) }); HD.frame(h, dt, h.others);
     } else if (V.at === 'camp' && camp) {
       camp.step(dt); S.ear = { x: 0, z: -24, yaw: 0 }; const l = HM.save.p && A.mode !== 'login' ? PT.list().filter(q => q.st !== 'hunt').slice(0, 4) : []; if (HM.save.p && !l.length && A.mode === 'camp') l.push({ id: 'me', w: HM.save.p.slots[0], color: HM.PLAYER_COLORS[0] });
-      dim = M.damp(dim, A.chest ? .1 : UI.panel ? .3 : 0, 7, dt); V.campFrame(camp, dt, l, A.chest ? 'chest' : A.mode, A.chest, { dim }); if (!A.looked && ++A.beat0 === 2) R.sick(); if (!A.looked && A.beat0 > 6) { A.looked = true; if (R.sick() && R.tier !== 'low') { A.plain = true; R.setTier('low'); } } if (A.mode === 'camp' && !A.chest && ++A.beat % 5 === 0) UI.idle();
+      dim = M.damp(dim, A.chest ? .1 : UI.panel ? .3 : 0, 7, dt); V.campFrame(camp, dt, l, A.chest ? 'chest' : A.mode, A.chest, { dim }); if (!A.looked && ++A.beat0 === 2) R.sick(); if (!A.looked && A.beat0 > 6) { A.looked = true; if (R.sick() && R.tier !== 'low') { A.plain = true; R.setTier('low'); } } if (A.mode === 'camp' && !A.chest && ++A.beat % 5 === 0) UI.idle(); if (A.mode === 'camp' && !A.chest) prepare(dt);
     }
   }
 

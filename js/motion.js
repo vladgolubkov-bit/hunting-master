@@ -15,7 +15,7 @@
     ram: { flex: .2, roll: .035, sway: .045, nod: .05, bounce: 1.1, neck: .25 },
     boar: { flex: .16, roll: .04, sway: .05, nod: .04, bounce: .9, neck: .05 },
     bear: { flex: .24, roll: .075, sway: .1, nod: .06, bounce: .8, neck: .08, swing: .1 },
-    wolf: { flex: .32, roll: .03, sway: .055, nod: .045, bounce: .85, neck: .3 },
+    fox: { flex: .32, roll: .03, sway: .055, nod: .045, bounce: .85, neck: .3 }, wolf: { flex: .32, roll: .03, sway: .055, nod: .045, bounce: .85, neck: .3 },
     cougar: { flex: .4, roll: .04, sway: .08, nod: .035, bounce: .8, neck: .16 },
     rabbit: { flex: .62, roll: .02, sway: 0, nod: .03, bounce: 1.5, neck: .1 },
     coon: { flex: .34, roll: .085, sway: .11, nod: .05, bounce: 1, neck: .1 },

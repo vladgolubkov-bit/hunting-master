@@ -9,25 +9,27 @@
   const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
   /* ---------------- shapes, in metres: [z, y, half width, half height] ---------------- */
-  const DEER = {
+  /* Takes a little off the length of a trunk: everything behind the shoulder moves up, the hind legs and the tail with it */
+  const short = (S, k) => { const z0 = S.fl.j[0][0], q = z => z > z0 ? z : z0 + (z - z0) * k, d = q(S.hl.j[0][0]) - S.hl.j[0][0], t = S.tail, v = p => [p[0], p[1], q(p[2]), ...p.slice(3)]; return Object.assign({}, S, { body: S.body.map(r => [q(r[0]), ...r.slice(1)]), hl: Object.assign({}, S.hl, { j: S.hl.j.map(r => [r[0] + d, ...r.slice(1)]) }), tail: Object.assign({}, t, { p: v(t.p) }), heart: v(S.heart), lung: v(S.lung) }); };
+  const DEER = short({
     body: [[-.67, .87, .04, .06], [-.61, .86, .12, .15], [-.46, .84, .168, .2], [-.22, .81, .16, .19], [.04, .785, .175, .215], [.28, .775, .185, .24], [.46, .8, .165, .235], [.58, .86, .115, .17], [.65, .91, .055, .08]],
-    neck: [[.36, .85, .1, .15], [.53, .97, .102, .165], [.65, 1.1, .082, .128], [.735, 1.225, .07, .1], [.78, 1.3, .062, .074]],
+    neck: [[.36, .85, .1, .15], [.53, .97, .1, .158], [.65, 1.1, .078, .116], [.735, 1.225, .064, .084], [.78, 1.3, .056, .066]],
     head: [[.71, 1.3, .05, .06], [.775, 1.315, .08, .088], [.87, 1.29, .08, .088], [.965, 1.235, .056, .064], [1.055, 1.19, .043, .049], [1.115, 1.162, .038, .04], [1.132, 1.155, .018, .018]], hd: -.105,
-    fl: { x: .112, j: [[.43, .8, .088], [.4, .56, .055], [.44, .32, .034], [.42, .09, .025], [.45, 0, .033]] },
-    hl: { x: .118, j: [[-.44, .84, .128], [-.35, .6, .076], [-.55, .4, .035], [-.5, .09, .025], [-.47, 0, .033]] },
-    ear: { p: [.066, 1.375, .755], d: [.15, .105, -.05], w: .054 }, eye: [.073, 1.31, .885, .0185],
+    fl: { x: .112, j: [[.43, .8, .088], [.4, .56, .053], [.43, .32, .032], [.418, .09, .0215], [.45, 0, .0295]] },
+    hl: { x: .118, j: [[-.44, .84, .128], [-.35, .6, .076], [-.55, .4, .033], [-.5, .09, .0215], [-.47, 0, .0295]] },
+    ear: { p: [.056, 1.365, .755], d: [.16, .115, -.05], w: .05 }, eye: [.073, 1.31, .885, .0185],
     tail: { p: [0, .92, -.65], d: [0, -.24, -.09], r: [.05, .022], flag: true },
     heart: [0, .69, .37, .088], lung: [0, .78, .27, .2], brain: [0, 1.33, .8, .05], hoof: true, gz: [1.98, -1.0]
-  };
+  }, .86);
   const stretch = (s, k) => {     /* same animal, other proportions */
     const o = Object.assign({}, s, k); return o;
   };
   const fat = (rows, a, b) => rows.map(r => [r[0], r[1], r[2] * a, r[3] * (b || a)]);
   const SHAPES = {
     deer: DEER,
-    pronghorn: stretch(DEER, { neck: fat(DEER.neck, 1.05), body: fat(DEER.body, 1.03, 1), ear: { p: [.06, 1.375, .755], d: [.085, .135, -.03], w: .04 }, tail: { p: [0, .92, -.65], d: [0, -.1, -.06], r: [.045, .02] } }),
-    elk: stretch(DEER, { neck: fat(DEER.neck, 1.3, 1.26), body: fat(DEER.body, 1.1, 1.08), tail: { p: [0, .92, -.65], d: [0, -.11, -.05], r: [.04, .02] } }),
-    ram: {
+    pronghorn: stretch(DEER, { neck: fat(DEER.neck, 1.05), body: fat(DEER.body, 1.03, 1), ear: { p: [.06, 1.375, .755], d: [.085, .135, -.03], w: .04 }, tail: { p: [0, .9, DEER.tail.p[2] - .03], d: [0, -.1, -.07], r: [.04, .02] } }),
+    elk: stretch(DEER, { neck: fat(DEER.neck, 1.3, 1.26), body: fat(DEER.body, 1.1, 1.08), tail: { p: [0, .9, DEER.tail.p[2] - .035], d: [0, -.12, -.05], r: [.038, .02] } }),
+    ram: short({
       body: [[-.62, .8, .05, .07], [-.56, .79, .14, .17], [-.4, .77, .19, .225], [-.16, .75, .195, .23], [.08, .73, .205, .25], [.3, .74, .205, .265], [.46, .78, .175, .245], [.57, .83, .12, .18], [.63, .87, .06, .09]],
       neck: [[.36, .84, .12, .17], [.52, .96, .13, .18], [.63, 1.08, .105, .14], [.7, 1.17, .085, .105]],
       head: [[.63, 1.18, .05, .06], [.7, 1.2, .08, .088], [.8, 1.17, .076, .085], [.9, 1.11, .052, .06], [.99, 1.05, .042, .047], [1.03, 1.025, .036, .036], [1.045, 1.015, .015, .015]],
@@ -35,7 +37,7 @@
       hl: { x: .13, j: [[-.42, .78, .14], [-.33, .54, .085], [-.52, .34, .042], [-.47, .08, .031], [-.44, 0, .04]] },
       ear: { p: [.07, 1.19, .69], d: [.09, .01, -.04], w: .026 }, eye: [.071, 1.19, .81, .016],
       tail: { p: [0, .85, -.61], d: [0, -.09, -.05], r: [.035, .02] }, heart: [0, .64, .36, .09], lung: [0, .73, .26, .21], brain: [0, 1.21, .73, .052], hoof: true, gz: [1.75, -1.0]
-    },
+    }, 0.92),
     boar: {
       body: [[-.64, .6, .04, .06], [-.56, .6, .14, .165], [-.38, .6, .195, .215], [-.12, .62, .215, .25], [.12, .66, .235, .305], [.32, .71, .235, .34], [.48, .71, .2, .29], [.6, .69, .13, .2]],
       neck: [[.36, .72, .18, .26], [.56, .715, .185, .25], [.7, .69, .16, .21]],
@@ -45,7 +47,7 @@
       ear: { p: [.105, .82, .69], d: [.085, .135, .02], w: .066 }, eye: [.116, .715, .82, .015],
       tail: { p: [0, .66, -.63], d: [0, -.22, -.06], r: [.014, .012] }, heart: [0, .55, .32, .088], lung: [0, .64, .22, .19], brain: [0, .725, .72, .052], hoof: true, gz: [.36, .12], crest: true
     },
-    bear: {
+    bear: short({
       body: [[-.8, .74, .06, .08], [-.71, .74, .2, .22], [-.5, .74, .29, .3], [-.2, .73, .3, .315], [.1, .74, .3, .325], [.36, .78, .29, .335], [.56, .8, .23, .285], [.69, .82, .15, .2]],
       neck: [[.46, .82, .2, .24], [.66, .88, .2, .235], [.84, .93, .17, .185]],
       head: [[.73, .93, .11, .12], [.83, .955, .168, .168], [.96, .935, .152, .15], [1.06, .885, .098, .098], [1.17, .845, .072, .072], [1.24, .825, .06, .056], [1.255, .82, .02, .02]],
@@ -53,25 +55,25 @@
       hl: { x: .195, j: [[-.5, .7, .2], [-.4, .46, .14], [-.56, .27, .09], [-.5, .07, .082], [-.44, .015, .092]] },
       ear: { p: [.12, 1.08, .84], d: [.03, .075, -.015], w: .055, round: true }, eye: [.085, .985, 1.02, .017],
       tail: { p: [0, .84, -.79], d: [0, -.05, -.07], r: [.05, .03] }, heart: [0, .63, .4, .1], lung: [0, .74, .26, .25], brain: [0, .99, .89, .062], paw: true, gz: [.85, -.05]
-    },
-    wolf: {
-      body: [[-.57, .73, .04, .06], [-.51, .72, .115, .14], [-.35, .71, .142, .165], [-.1, .7, .14, .168], [.12, .69, .162, .205], [.32, .7, .172, .225], [.46, .73, .15, .2], [.55, .77, .09, .13]],
-      neck: [[.33, .76, .14, .18], [.48, .84, .158, .195], [.6, .925, .132, .165], [.67, .98, .1, .115]],
-      head: [[.58, .97, .06, .07], [.655, .995, .108, .1], [.745, .98, .1, .09], [.83, .94, .06, .057], [.93, .915, .043, .041], [.995, .905, .034, .031], [1.008, .903, .011, .011]],
-      fl: { x: .088, j: [[.35, .7, .08], [.32, .47, .05], [.355, .27, .033], [.34, .07, .028], [.385, .012, .037]] },
+    }, 0.93),
+    wolf: short({
+      body: [[-.57, .73, .04, .06], [-.51, .72, .115, .14], [-.35, .71, .142, .165], [-.1, .7, .14, .17], [.12, .69, .16, .205], [.32, .7, .168, .222], [.46, .73, .145, .195], [.55, .77, .09, .13]],
+      neck: [[.33, .76, .135, .17], [.48, .84, .148, .182], [.6, .925, .125, .152], [.67, .98, .096, .105]],
+      head: [[.58, .972, .06, .07], [.65, .995, .106, .1], [.735, .982, .1, .093], [.81, .95, .071, .071], [.885, .926, .051, .055], [.95, .911, .043, .045], [.985, .905, .036, .037], [.998, .903, .014, .014]],
+      fl: { x: .088, j: [[.35, .7, .08], [.33, .47, .05], [.345, .27, .033], [.342, .07, .028], [.385, .012, .037]] },
       hl: { x: .092, j: [[-.41, .7, .108], [-.32, .48, .064], [-.49, .3, .031], [-.45, .07, .027], [-.4, .012, .036]] },
-      ear: { p: [.066, 1.065, .645], d: [.03, .125, -.012], w: .046 }, eye: [.066, 1.012, .795, .0125],
+      ear: { p: [.062, 1.055, .645], d: [.032, .118, -.012], w: .044 }, eye: [.066, 1.012, .785, .0125],
       tail: { p: [0, .77, -.56], d: [0, -.38, -.2], r: [.07, .075], bushy: true }, heart: [0, .61, .32, .07], lung: [0, .7, .22, .155], brain: [0, 1.03, .67, .046], paw: true, gz: [1.15, -.45]
-    },
-    cougar: {
+    }, .87),
+    cougar: short({
       body: [[-.62, .64, .04, .06], [-.55, .64, .11, .14], [-.38, .63, .138, .165], [-.12, .61, .13, .152], [.12, .6, .142, .17], [.34, .62, .148, .185], [.48, .65, .125, .165], [.57, .69, .08, .11]],
-      neck: [[.38, .68, .115, .15], [.52, .75, .115, .14], [.63, .815, .096, .11]],
-      head: [[.58, .83, .06, .07], [.655, .855, .102, .098], [.745, .845, .1, .094], [.815, .81, .072, .068], [.875, .795, .056, .052], [.905, .79, .02, .02]],
-      fl: { x: .092, j: [[.38, .62, .085], [.35, .41, .058], [.38, .24, .042], [.37, .065, .038], [.41, .012, .046]] },
+      neck: [[.38, .68, .115, .15], [.5, .745, .115, .142], [.59, .8, .1, .118], [.66, .835, .078, .088]],
+      head: [[.585, .84, .048, .064], [.641, .856, .09, .095], [.705, .852, .1, .098], [.761, .838, .092, .091], [.809, .819, .073, .079], [.853, .803, .063, .07], [.889, .795, .054, .06], [.902, .793, .036, .04], [.907, .793, .013, .014]],
+      fl: { x: .092, j: [[.38, .62, .085], [.36, .41, .057], [.375, .24, .042], [.372, .065, .038], [.41, .012, .046]] },
       hl: { x: .098, j: [[-.44, .63, .122], [-.34, .43, .072], [-.51, .27, .038], [-.47, .065, .034], [-.42, .012, .044]] },
-      ear: { p: [.066, .935, .65], d: [.02, .062, -.01], w: .034, round: true }, eye: [.056, .875, .795, .014],
-      tail: { p: [0, .68, -.6], d: [0, -.4, -.5], r: [.034, .03], long: true }, heart: [0, .54, .33, .075], lung: [0, .62, .22, .165], brain: [0, .88, .69, .048], paw: true, gz: [.9, -.35]
-    },
+      ear: { p: [.06, .925, .65], d: [.022, .05, -.01], w: .034, round: true }, eye: [.0575, .877, .795, .0145], face: [.585, .84, .8],
+      tail: { p: [0, .68, -.6], d: [0, -.4, -.5], r: [.034, .03], long: true }, heart: [0, .54, .33, .075], lung: [0, .62, .22, .165], brain: [0, .88, .69, .048], paw: true, snout: 1, gz: [.9, -.35]
+    }, .86),
     rabbit: {
       body: [[-.175, .13, .02, .03], [-.155, .14, .062, .068], [-.09, .155, .08, .09], [0, .15, .075, .086], [.08, .145, .06, .07], [.125, .15, .036, .042]],
       neck: [[.07, .165, .048, .054], [.105, .19, .042, .046], [.13, .21, .036, .038]],
@@ -96,48 +98,56 @@
       head: [[.74, .26, .12, .08], [.88, .27, .158, .1], [1.04, .255, .135, .078], [1.25, .235, .1, .052], [1.46, .228, .088, .044], [1.57, .225, .07, .038], [1.6, .224, .02, .015]],
       fl: { x: .24, j: [[.38, .22, .08], [.4, .19, .062], [.42, .1, .046], [.44, .04, .04], [.52, .012, .055]], splay: .16 },
       hl: { x: .23, j: [[-.6, .22, .095], [-.56, .18, .07], [-.64, .1, .046], [-.6, .04, .04], [-.52, .012, .055]], splay: .17 },
-      ear: null, eye: [.085, .365, .96, .024], tail: { p: [0, .2, -.92], d: [0, -.13, -1.45], r: [.085, .1], fin: true },
+      ear: null, sharp: 1.7, eye: [.082, .362, .96, .02], tail: { p: [0, .2, -.92], d: [0, -.13, -1.45], r: [.085, .1], fin: true },
       heart: [0, .22, .42, .085], lung: [0, .24, .18, .18], brain: [0, .3, .9, .055], paw: true, gator: true, gz: [.05, .02]
     }
   };
 
+  /* a fox: a wolf in small, lower on its legs, with a fine muzzle, large ears and a tail as thick as its trunk */
+  SHAPES.fox = stretch(SHAPES.wolf, {
+    neck: fat(SHAPES.wolf.neck, .9), head: [[.58, .972, .055, .062], [.65, .992, .098, .092], [.735, .978, .09, .084], [.81, .943, .058, .058], [.885, .92, .038, .04], [.95, .906, .03, .031], [.985, .9, .025, .026], [.997, .898, .01, .01]],
+    ear: { p: [.058, 1.045, .645], d: [.04, .15, -.01], w: .056 }, tail: { p: SHAPES.wolf.tail.p, d: [0, -.36, -.46], r: [.105, .105], bushy: true }
+  });
+
   /* ---------------- paint ---------------- */
   const pal = (back, side, belly, leg, x) => Object.assign({ back: hx(back), side: hx(side), belly: hx(belly), leg: hx(leg), hoof: hx('#2b2521'), nose: hx('#231d1b'), muzzle: null, earIn: hx('#d9c3b0') }, Object.fromEntries(Object.entries(x || {}).map(([k, v]) => [k, typeof v === 'string' && v[0] === '#' ? hx(v) : v])));
   const LOOKS = {
-    doe: { shape: 'deer', s: 1, c: pal('#8a5f3c', '#a8764a', '#efe3d0', '#9a6d45', { throat: '#efe6d8', muzzle: '#5e4634', rump: '#c69a6e' }) },
+    doe: { shape: 'deer', s: 1, c: pal('#7f5838', '#a07248', '#ece1cf', '#97704b', { throat: '#ebe2d4', muzzle: '#54402f' }) },
     buck: { shape: 'deer', s: 1.08, c: pal('#7c5434', '#9b6c43', '#ecdfcb', '#8e633f', { throat: '#ede3d3', muzzle: '#54402f', rump: '#b98b60' }), horn: 'whitetail' },
     ghost: { shape: 'deer', s: 1.26, c: pal('#dfe6ee', '#eef2f6', '#ffffff', '#d5dee8', { throat: '#ffffff', muzzle: '#c0ccd9', rump: '#ffffff', nose: '#8896a8', hoof: '#e8c25a' }), horn: 'ghost', glow: [1.6, 1.15, .4, 1] },
     pronghorn: { shape: 'pronghorn', s: .95, c: pal('#b5793f', '#c98d50', '#fbf3e4', '#c69158', { throat: '#fbf3e4', muzzle: '#3a2c23', rump: '#ffffff', bands: '#fbf3e4', white: true }), horn: 'prong' },
     ram: { shape: 'ram', s: 1.06, c: pal('#6e5140', '#836350', '#e9dfd2', '#6d5241', { muzzle: '#e4d9ca', rump: '#f6f0e6' }), horn: 'curl' },
     elk: { shape: 'elk', s: 1.5, c: pal('#a98458', '#b9935f', '#6b4c33', '#5a402d', { neck: '#4e3526', muzzle: '#3f2d22', rump: '#ead9b8' }), horn: 'elk' },
-    boar: { shape: 'boar', s: 1, c: pal('#3c322c', '#51433a', '#43372f', '#2f2722', { muzzle: '#6b5349', nose: '#7d5f55', crest: '#1f1917', earIn: '#54433a' }), horn: 'tusk' },
+    boar: { shape: 'boar', s: 1, c: pal('#55473c', '#706050', '#5d4e43', '#443931', { muzzle: '#6b5349', nose: '#7d5f55', crest: '#1f1917', earIn: '#54433a' }), horn: 'tusk' },
     ironhide: { shape: 'boar', s: 1.62, c: pal('#8d8f92', '#b3b0aa', '#8b8782', '#6d6a68', { muzzle: '#c0a39a', nose: '#b98b84', crest: '#e9e2d0', earIn: '#a48e86' }), horn: 'tuskBig', glow: [1.4, .25, .08, .6] },
     bear: { shape: 'bear', s: 1, c: pal('#1f1a19', '#2b2422', '#251e1c', '#1b1615', { muzzle: '#94694a', nose: '#15110f', earIn: '#30261f' }) },
     kodiak: { shape: 'bear', s: 1.55, c: pal('#a07f5c', '#79563a', '#4d3524', '#3b2819', { muzzle: '#a67c55', nose: '#1a1311', earIn: '#6a4b33', hump: true, frost: true }) },
     wolf: { shape: 'wolf', s: 1.06, c: pal('#454b54', '#868d96', '#e6e9ec', '#b4bac1', { muzzle: '#eef0f2', earIn: '#b9b3ad', mask: '#5b626c', earBack: '#3d434b', tip: '#30353c' }) },
     coyote: { shape: 'wolf', s: .74, c: pal('#8f7452', '#bd9a6d', '#e9dcc4', '#c39a68', { muzzle: '#d9b98d', earIn: '#d7c0a4', mask: '#9c7f59' }) },
-    fox: { shape: 'wolf', s: .56, c: pal('#c2571f', '#d96c28', '#f6ece0', '#c65f22', { muzzle: '#f4e8da', socks: '#2a1f1a', earIn: '#35261f', tip: '#ffffff', mask: '#d0601f', earBack: '#2a1f1a' }), big: true },
-    snowfox: { shape: 'wolf', s: .5, c: pal('#eaf0f5', '#f8fbfd', '#ffffff', '#eef3f7', { muzzle: '#ffffff', earIn: '#cfd8e0', mask: '#eef3f7' }), big: true },
+    fox: { shape: 'fox', s: .56, c: pal('#a84d20', '#c2632a', '#f0e6da', '#b0561f', { muzzle: '#f4e8da', socks: '#2a1f1a', earIn: '#35261f', tip: '#ffffff', mask: '#b9592a', earBack: '#2a1f1a' }) },
+    snowfox: { shape: 'fox', s: .5, c: pal('#eaf0f5', '#f8fbfd', '#ffffff', '#eef3f7', { muzzle: '#ffffff', earIn: '#cfd8e0', mask: '#eef3f7' }) },
     cougar: { shape: 'cougar', s: 1.05, c: pal('#b98a55', '#cfa26a', '#f3e6d0', '#c5975f', { muzzle: '#f6eee0', earIn: '#e3cfb2', tip: '#3a2a20', mask: '#b88953', earBack: '#4a3626' }) },
     rabbit: { shape: 'rabbit', s: 1.15, c: pal('#7d674f', '#9c8264', '#eee4d4', '#a58b6c', { earIn: '#d8b4a0', tailc: '#ffffff', nose: '#7a5a4c' }) },
     jack: { shape: 'rabbit', s: 1.5, c: pal('#94795a', '#b59a77', '#efe6d6', '#bfa37e', { earIn: '#e2b9a3', tailc: '#2b2320', nose: '#7a5a4c', earTip: '#231c18' }), earK: 1.7 },
     hare: { shape: 'rabbit', s: 1.35, c: pal('#eef3f7', '#fafcfe', '#ffffff', '#f1f5f8', { earIn: '#e6cfc8', tailc: '#ffffff', nose: '#8a7570', earTip: '#2a2a2e' }), earK: 1.05 },
     marsh: { shape: 'rabbit', s: 1.2, c: pal('#54402f', '#6f553f', '#a08d78', '#6d533d', { earIn: '#a07f6d', tailc: '#8d7a66', nose: '#4a372c' }) },
     coon: { shape: 'coon', s: 1.35, c: pal('#5a5751', '#7d786f', '#a29a8d', '#4a4641', { muzzle: '#e9e4db', earIn: '#d9d4cb', mask: '#1f1d1b', nose: '#141210' }) },
-    gator: { shape: 'gator', s: 1.15, c: pal('#2f3a28', '#414e34', '#a9a883', '#374430', { muzzle: '#3a462f', nose: '#262f20' }) }
+    gator: { shape: 'gator', s: 1.15, c: pal('#34352a', '#494a3a', '#aaa68a', '#3d3e31', { muzzle: '#42432f', nose: '#26261d' }) }
   };
   F.looks = LOOKS;
 
   /* ---------------- build a four-legged animal ---------------- */
   const cache = {};
-  F.model = name => cache[name] || (cache[name] = BIRDS[name] ? bird(name) : quadruped(name));
+  F.model = name => { if (cache[name]) return cache[name]; if (BIRDS[name]) return cache[name] = bird(name); const g = quadruped(name); let r; do r = g.next(); while (!r.done); return cache[name] = r.value; };
+  /* the same a little at a time, for a list of animals: call next() now and then */
+  F.prepare = function* (names) { for (const n of names) if (!cache[n]) { const m = BIRDS[n] ? bird(n) : yield* quadruped(n); cache[n] = cache[n] || m; yield; } HM.hide.rest(); };
 
   /* beasts.js adds more builds, coats, horns and birds to these */
-  F.shapes = SHAPES; F.pal = pal;
+  F.shapes = SHAPES; F.short = short; F.pal = pal; F.tail = (...a) => tail(...a);
   /* n rows for every one of the outline, along a smooth curve: a striped or spotted coat is painted point by point */
-  const dense = (R, n) => { const o = []; for (let i = 0; i < R.length - 1; i++) { const a = R[Math.max(0, i - 1)], b = R[i], c = R[i + 1], d = R[Math.min(R.length - 1, i + 2)]; for (let k = 0; k < n; k++) { const t = k / n, u = t * t, v = u * t; o.push(b.map((x, j) => .5 * (2 * x + (c[j] - a[j]) * t + (2 * a[j] - 5 * x + 4 * c[j] - d[j]) * u + (3 * x - a[j] - 3 * c[j] + d[j]) * v))); } } o.push(R[R.length - 1].slice()); return o.map(r => [r[0], r[1], Math.max(.004, r[2]), Math.max(.004, r[3])]); };
-  function quadruped(name) {
-    const L = LOOKS[name], S = SHAPES[L.shape], c = L.c, b = new MB(), T = (L.seg || 10) - (HM.lowDetail ? 3 : 0), fine = L.fine || 1, BODY = fine > 1 ? dense(S.body, fine) : S.body, HEAD = fine > 1 ? dense(S.head, 2) : S.head;
+  const dense = F.dense = (R, n) => { const o = []; for (let i = 0; i < R.length - 1; i++) { const a = R[Math.max(0, i - 1)], b = R[i], c = R[i + 1], d = R[Math.min(R.length - 1, i + 2)]; for (let k = 0; k < n; k++) { const t = k / n, u = t * t, v = u * t; o.push(b.map((x, j) => .5 * (2 * x + (c[j] - a[j]) * t + (2 * a[j] - 5 * x + 4 * c[j] - d[j]) * u + (3 * x - a[j] - 3 * c[j] + d[j]) * v))); } } o.push(R[R.length - 1].slice()); return o.map(r => [r[0], r[1], Math.max(.004, r[2]), Math.max(.004, r[3])]); };
+  function* quadruped(name) {
+    const L = LOOKS[name], S = SHAPES[L.shape], c = L.c, kin = HM.hide.KIN[L.shape] || 'deer';
     const hip = S.hl.j[0], sh = S.fl.j[0], N0 = S.neck[0], H0 = S.head[1];
     const bodyMid = S.body[Math.floor(S.body.length / 2)];
     const pos = [[0, hip[1] - .02 * hip[1], hip[0]], [0, bodyMid[1], sh[0] * .45], [0, N0[1] * .98, N0[0] + (S.neck[1][0] - N0[0]) * .3], [0, H0[1], H0[0] - H0[2] * .5]];
@@ -153,94 +163,35 @@
       parent.push(p, k, k + 1);
     });
     (S.bones || []).forEach(q => { parent.push(q[0]); pos.push([q[1], q[2], q[3]]); });
-    /* coat colour: u runs from belly (-1) to back (+1) */
-    const coat = (u, dark) => {
-      let k = mix(c.belly, c.side, sm(c.white ? -.05 : -.72, c.white ? .22 : -.28, u));
-      k = mix(k, c.back, sm(.25, .92, u) * (dark === undefined ? 1 : dark));
-      return k;
-    };
-    /* the front of the chest follows the neck a little, so the two flow into each other */
-    const zEnd = S.body[S.body.length - 1][0], front = zEnd - pos[2][2];
-    b.tube(BODY.map((r, i) => ({ p: [0, r[1] + (c.hump && r[0] > .2 && r[0] < .5 ? .05 : 0), r[0]], r: [r[2], r[3] * (c.hump && r[0] > .2 && r[0] < .5 ? 1.12 : 1)], b: r[0] > pos[2][2] ? [1, 2, .62 * sm(pos[2][2] - .15 * front, zEnd, r[0])] : [0, 1, sm(pos[0][2] + .1 * Math.abs(pos[0][2]), pos[1][2] + .05 * Math.abs(pos[0][2]), r[0])] })), T, (u, tt, kk, cx) => {
-      let k = coat(u);
-      if (c.rump) k = mix(c.rump, k, sm(.05, c.white ? .2 : .13, tt + Math.max(0, u) * .06));
-      if (c.neck) k = mix(k, c.neck, sm(.7, .92, tt));
-      if (c.frost) k = mix(k, hx('#e6dccb'), sm(.55, .98, u) * .42 * sm(.3, .62, tt));
-      return L.skin ? L.skin(k, 'body', u, BODY[kk][0], cx, c) : k;
-    });
-    /* twice as many rings as the outline has, so a lowered neck bends in a curve */
-    const NK = fine > 1 ? dense(S.neck, 4) : S.neck.flatMap((r, i, a) => i ? [a[i - 1].map((v, k) => (v + r[k]) / 2 * (k > 1 ? 1.02 : 1)), r] : [r]), nl = NK.length;
-    b.tube(NK.map((r, i) => ({ p: [0, r[1], r[0]], r: [r[2], r[3]], b: i > nl - 3 ? [2, 3, i === nl - 1 ? .75 : .3] : [1, 2, sm(-.1, .56, i / (nl - 1))] })), T, (u, tt, kk, cx) => {
-      let k = c.neck ? mix(c.neck, coat(u), sm(.0, .12, tt) * .0) : coat(u * .8 + .1);
-      if (c.throat) k = mix(k, c.throat, sm(-.35, -.75, u) * sm(.35, .8, tt));
-      if (c.bands) k = mix(k, c.bands, sm(.1, -.1, u) * (sm(.3, .36, tt) * sm(.52, .46, tt) + sm(.66, .72, tt)));
-      if (c.frost) k = mix(k, hx('#e6dccb'), sm(.45, .95, u) * .42);
-      return L.skin ? L.skin(k, 'neck', u, NK[kk][0], cx, c, NK[kk][1]) : k;
-    });
-    const hl = HEAD.length;
-    b.tube(HEAD.map(r => ({ p: [0, r[1], r[0]], r: [r[2], r[3]], b: [3, 3, 0] })), T, (u, tt, kk, cx) => {
-      let k = c.neck ? mix(c.neck, c.side, .25) : coat(u * .9 + .2);
-      if (c.mask && L.shape !== 'coon') k = mix(k, c.mask, sm(.1, .7, u) * .8);
-      if (c.muzzle) k = mix(k, c.muzzle, L.shape === 'wolf' || L.shape === 'cougar' || S.snout ? sm(.05, -.45, u) * sm(.2, .42, tt) : sm(.5, .74, tt));
-      if (L.shape === 'coon') { k = mix(k, hx('#e9e4db'), sm(.18, .3, tt) * sm(.75, .55, tt) * sm(-.2, .5, u)); k = mix(k, c.mask, sm(.3, .38, tt) * sm(.62, .52, tt) * sm(-.5, -.1, u) * sm(.72, .45, u)); }
-      if (kk >= hl - 2 && !S.beak) k = c.nose;
-      return L.skin ? L.skin(k, 'head', u, HEAD[kk][0], cx, c, HEAD[kk][1]) : k;
-    });
-    /* legs */
-    legs.forEach(([l, s, p], i) => {
-      const k = 8 + i * 3, sp = l.splay || 0, J = l.j, X = q => (l.x + sp * q) * s, R = [];
-      const at = (a, q, w) => ({ z: M.lerp(J[a][0], J[a + 1][0], q), y: M.lerp(J[a][1], J[a + 1][1], q), r: w });
-      const top = i < 2 ? 1.15 : 1.12, flat = i < 2 ? .74 : .72;
-      /* the top of the leg starts inside the trunk, so shoulders and haunches roll under the skin */
-      const dome = (up, x, w, h, k2) => R.push({ p: [X(-.1 * up) * x, J[0][1] + J[0][2] * up, J[0][0]], r: [J[0][2] * w, J[0][2] * h], b: [p, k, k2] });
-      dome(1, .42, .1, .18, .1); dome(.8, .62, .38, .58, .3); dome(.42, .8, flat * .84, top * .9, .5); dome(0, .86, flat, top, .7);
-      let q = at(0, .55, (J[0][2] + J[1][2]) * .5); R.push({ p: [X(.25), q.y, q.z], r: [q.r * .78, q.r * 1.02], b: [k, k, 0] });
-      R.push({ p: [X(.5), J[1][1], J[1][0]], r: [J[1][2] * .82, J[1][2]], b: [k, k + 1, .5] });
-      q = at(1, .5, M.lerp(J[1][2], J[2][2], .62)); R.push({ p: [X(.75), q.y, q.z], r: [q.r * .85, q.r], b: [k + 1, k + 1, 0] });
-      R.push({ p: [X(1), J[2][1], J[2][0]], r: J[2][2], b: [k + 1, k + 2, .5] });
-      q = at(2, .45, Math.min(J[2][2], J[3][2]) * .92); R.push({ p: [X(1), q.y, q.z], r: q.r, b: [k + 2, k + 2, 0] });
-      R.push({ p: [X(1), J[3][1], J[3][0]], r: J[3][2] * 1.12, b: [k + 2, k + 2, 0] });
-      if (S.paw) { R.push({ p: [X(1), J[4][1] + J[4][2] * .55, J[4][0] - J[4][2] * .1], r: [J[4][2] * .95, J[4][2] * 1.3], b: [k + 2, k + 2, 0] }); R.push({ p: [X(1), Math.max(0, J[4][1] - .01), J[4][0]], r: [J[4][2] * .9, J[4][2] * 1.35], b: [k + 2, k + 2, 0] }); } else { R.push({ p: [X(1), J[4][1] + J[4][2] * 1.5, J[4][0] - J[4][2] * .3], r: J[4][2] * .85, b: [k + 2, k + 2, 0] }); R.push({ p: [X(1), J[4][1], J[4][0]], r: [J[4][2], J[4][2] * 1.25], b: [k + 2, k + 2, 0] }); }
-      const n = R.length;
-      if (fine > 3) {      /* striped legs need more rings. i: which of the usual rings each one lies at */
-        const O = R.splice(0), both = (a, b, t) => { const w = {}; for (const [q, k] of [[a, 1 - t], [b, t]]) { w[q[0]] = (w[q[0]] || 0) + k * (1 - q[2]); w[q[1]] = (w[q[1]] || 0) + k * q[2]; } const e = Object.entries(w).filter(v => v[1] > 0).sort((x, y) => y[1] - x[1]); return e.length > 1 ? [+e[0][0], +e[1][0], e[1][1] / (e[0][1] + e[1][1])] : [+e[0][0], +e[0][0], 0]; }, two = r => Array.isArray(r) ? r : [r, r];
-        O.forEach((g, i) => { g.i = i; R.push(g); const h = O[i + 1]; if (h && i > 1 && i < n - 3) for (const t of [.25, .5, .75]) R.push({ i: i + t, p: g.p.map((v, j) => M.lerp(v, h.p[j], t)), r: two(g.r).map((v, j) => M.lerp(v, two(h.r)[j], t)), b: both(g.b, h.b, t) }); });
+    /* hide.js cuts the body, in a full and a light copy. What is made by hand comes on top of both: ears, eyes, tail, bristles, manes, horns */
+    const { lods } = yield* HM.hide.build(name, pos, parent, (b, o) => {
+      if (e && !e.own) for (const s of [1, -1]) HM.hide.ear(b, L.big ? Object.assign({ wide: 1.3 }, e) : e, s, L.earK || (L.big ? 1.25 : 1), c, [s > 0 ? 4 : 5, 0, 0]);
+      for (const s of [1, -1]) HM.hide.eye(b, S.eye, s, L, kin, c);
+      HM.hide.nose(b, o, c); HM.hide.toes(b, o); tail(b, t, c, S);
+      if (S.crest) for (let k = 0; k < 70; k++) {     /* bristles along the spine */
+        const q = k / 69, z = M.lerp(-.42, .69, q), all = S.body.concat(S.neck.slice(1)); let top = 0;
+        for (let j = 0; j < all.length - 1; j++) { const A = all[j], B = all[j + 1]; if (z >= A[0] && z <= B[0]) top = Math.max(top, M.lerp(A[1] + A[3], B[1] + B[3], (z - A[0]) / (B[0] - A[0] || 1))); }
+        const h = .05 + .08 * Math.sin(q * 2.9), w = sm(pos[0][2], pos[1][2], z), x = (k % 3 - 1) * .016;
+        HM.hide.strand(b, [x, top - .02, z], [x * 6, .8, -.75], h * 1.3, .018, mul(c.crest, .6), mul(c.crest, 1.1 + (k % 4) * .14), z > .5 ? [2, 2, 0] : [0, 1, w], [0, .4, 1], { out: [1, .2, 0], fall: .1 });
       }
-      b.tube(R, Math.max(6, T - 2), (u, tt, k0, cx) => {
-        const kk = R[k0].i === undefined ? k0 : R[k0].i; if (S.hoof && kk >= n - 2) return c.hoof;
-        let col = mix(coat(.1), c.leg, sm(3, 5.5, kk));
-        if (c.white) col = mix(col, c.belly, sm(.2, .8, -cx * s) * .8 * sm(7, 5, kk));
-        if (c.socks) col = mix(col, c.socks, sm(5.4, 7, kk));
-        return L.skin ? L.skin(col, 'leg', u, kk, cx * s, c, R[k0].p[1]) : col;
-      }, { up: [0, 0, 1] });
+      if (S.gator && !S.bare) {      /* rows of keeled plates along the back, two of them running on over the tail until they meet */
+        const plate = (x, y, z, w, h, B) => { const mk = b.mark(), c0 = mul(c.back, .8), c1 = mul(c.back, 1.25), v = [[x - w, y - .012, z + w * .3], [x, y + h * .35, z + w * 1.1], [x + w, y - .012, z + w * .3], [x + w * .75, y - .01, z - w], [x - w * .75, y - .01, z - w]].map(q => b.v(...q, c0, 0, B, 3)), e = b.v(x, y + h, z - w * .55, c1, 0, B, 3); for (let i = 0; i < 5; i++) b.t(v[i], v[(i + 1) % 5], e); b.smooth(mk[0], mk[1]); }, N = b.lite ? 11 : 22;
+        for (let k = 0; k < N; k++) { const z = M.lerp(.62, -.86, k / (N - 1)), wd = sm(-1, -.6, z) * sm(.75, .5, z); for (const q of [-.62, -.37, -.125, .125, .37, .62]) { const x = q * .24 * (.55 + .45 * wd), B = o.bind(x, .35, z, [0, 0, 0, 0, 0, 0, 0, 0]); plate(x, HM.hide.top(o, Math.abs(x), z, .42), z, .021 * (b.lite ? 1.8 : 1), .019 + .008 * (Math.abs(q) < .2 ? 1 : 0), [B[0], B[1], B[5] / 255]); } }
+        for (let k = 0; k < N; k++) { const q = (k + .5) / N * .92, e = [t.p[1] + t.d[1] * q, t.p[2] + t.d[2] * q], h = t.r[1] * M.lerp(.95, .12, q), B = q < .3 ? [0, 6, .5 + q] : q < .6 ? [6, 7, sm(.3, .6, q)] : [7, 7, 0]; for (const s of q < .5 ? [-1, 1] : [0]) plate(s * .04 * (1 - q * 1.6), e[0] + h * .88, e[1], .02, .03 * (1 - q * .6), B); }
+      }
+      /* manes, trunks, frills, jaws and the like */
+      const T = { mix, mul, hx, sm, M, pos, o }; if (S.parts) S.parts(b, S, L, c, T); if (L.parts) L.parts(b, S, L, c, T);
+      b.horn = b.count; if (F.horns[L.horn]) F.horns[L.horn](b, S, c); else horns(b, L.horn, S); b.hornEnd = b.count;
     });
-    /* ears, eyes, tail */
-    if (e && !e.own) for (const s of [1, -1]) {
-      const B = [s > 0 ? 4 : 5, 0, 0], k = L.earK || (L.big ? 1.25 : 1), p = e.p, d = e.d.map(v => v * k), w = e.w * (L.big ? 1.3 : 1);
-      const at = q => [(p[0] + d[0] * q) * s, p[1] + d[1] * q, p[2] + d[2] * q];
-      const prof = e.round ? [[-.1, .7], [.35, 1], [.75, .8], [1, .3]] : e.long ? [[-.05, .6], [.3, 1], [.7, .9], [1, .25]] : [[-.05, .7], [.3, 1], [.65, .7], [1, .12]];
-      b.tube(prof.map(q => ({ p: at(q[0]), r: [w * q[1], w * q[1] * .3], b: B })), 6, (u, tt) => c.earTip && tt > .8 ? c.earTip : u > .25 ? c.earIn : c.earBack || c.back, { up: [0, 0, 1] });
-    }
-    for (const s of [1, -1]) { b.ell([S.eye[0] * s, S.eye[1], S.eye[2]], S.eye[3], 6, 4, L.glow ? hx('#ffdf8a') : hx('#120d0b'), { b: [3, 3, 0], mat: L.glow ? 2 : 4 }); if (S.gator) b.ell([S.eye[0] * s, S.eye[1] - .03, S.eye[2]], [.035, .04, .05], 6, 4, c.back, { b: [3, 3, 0] }); }
-    tail(b, t, c, S);
-    if (S.crest) for (let k = 0; k < 34; k++) {     /* bristles along the spine */
-      const q = k / 33, z = M.lerp(-.42, .69, q), all = S.body.concat(S.neck.slice(1)); let top = 0;
-      for (let j = 0; j < all.length - 1; j++) { const A = all[j], B = all[j + 1]; if (z >= A[0] && z <= B[0]) top = Math.max(top, M.lerp(A[1] + A[3], B[1] + B[3], (z - A[0]) / (B[0] - A[0] || 1))); }
-      const h = .03 + .075 * Math.sin(q * 2.9), w = sm(pos[0][2], pos[1][2], z), x = (k % 3 - 1) * .018;
-      b.poly([[x, top - .04, z - .03], [x, top - .04, z + .03], [x * 1.6, top + h, z - .055]], mul(c.crest, .85 + (k % 4) * .12), { b: z > .5 ? [2, 2, 0] : [0, 1, w] });
-    }
-    if (S.gator && !S.bare) for (let k = 0; k < 18; k++) { const q = k / 17, z = M.lerp(.6, -2.1, q), y = z > -.95 ? .36 + .025 * Math.cos(z * 2) : M.lerp(.28, .15, (-.95 - z) / 1.2), bn = z > -.9 ? [0, 1, sm(pos[0][2], pos[1][2], z)] : z > -1.55 ? [6, 6, 0] : [7, 7, 0]; for (const x of z > -1 ? [-.1, .1, -.035, .035] : [0]) b.poly([[x - .02, y - .03, z], [x, y - .03, z + .05], [x + .02, y - .03, z], [x, y + .045, z - .025]], mul(c.back, .8), { b: bn }); }
-    /* manes, trunks, frills, jaws and the like */
-    if (S.parts) S.parts(b, S, L, c, { coat, mix, mul, hx, sm, M, BODY, pos }); if (L.parts) L.parts(b, S, L, c, { coat, mix, mul, hx, sm, M, BODY, pos });
-    const from = b.count; if (F.horns[L.horn]) F.horns[L.horn](b, S, c); else horns(b, L.horn, S);
-    const m = pack(b, parent, pos, S, L); m.horn = from; m.hornName = { prong: 'Horn', curl: 'Horn', tusk: 'Tusk', tuskBig: 'Tusk' }[L.horn] || L.hornName || 'Antler'; m.outer = S.outer; return m;
+    const m = pack(lods[0], parent, pos, S, L); m.lite = lods[1]; m.hornName = { prong: 'Horn', curl: 'Horn', tusk: 'Tusk', tuskBig: 'Tusk' }[L.horn] || L.hornName || 'Antler'; m.outer = S.outer; return m;
   }
   function tail(b, t, c, S) {
-    const P = q => [0, t.p[1] + t.d[1] * q, t.p[2] + t.d[2] * q], B = q => q < .3 ? [0, 6, .5 + q] : q < .6 ? [6, 7, sm(.3, .6, q)] : [7, 7, 0];
-    if (t.ball) { b.ell([0, t.p[1] + .005, t.p[2] - .012], [t.r[0], t.r[1], t.r[0] * .9], 7, 5, c.tailc, { b: [6, 6, 0] }); return; }
+    const P = q => [0, t.p[1] + t.d[1] * q, t.p[2] + t.d[2] * q], B = q => q < .3 ? [0, 6, .5 + q] : q < .6 ? [6, 7, sm(.3, .6, q)] : [7, 7, 0], H = HM.hide, K = b.o.K;
+    if (t.ball) { const r = t.r[0]; b.ell([0, t.p[1] + .005, t.p[2] - .012], [r * .85, r * .9, r * .8], 9, 7, c.tailc, { b: [6, 6, 0] }); H.bush(b, q => [0, t.p[1] - r * .5 + r * 1.1 * q, t.p[2] - r * .3 * q], () => [6, 6, 0], q => r * .45, () => [mul(c.tailc, .8), c.tailc], { rows: 6, n: 11, l: r * .75, w: r * .4, up: 1.1, fall: 0 }); return; }
     if (t.draw) { t.draw(b, t, c, P, B); return; }
-    if (t.flag) {
-      b.tube([[0, .6], [.3, 1], [.7, .85], [1, .15]].map(q => ({ p: P(q[0]), r: [t.r[0] * q[1], t.r[1] * q[1]], b: B(q[0]) })), 6, u => u > .1 ? c.back : c.flag || hx('#ffffff')); return;
+    if (t.flag) {      /* a deer's: dark on top, white below and along its edges */
+      const w = c.flag || hx('#ffffff'), l = Math.hypot(t.d[1], t.d[2]); b.tube([[0, .7], [.3, .8], [.7, .55], [1, .1]].map(q => ({ p: P(q[0]), r: [t.r[0] * .55 * q[1], t.r[1] * .8 * q[1]], b: B(q[0]) })), 7, u => u > .1 ? c.back : w);
+      H.bush(b, P, B, q => t.r[1] * .5, (q, a) => { const top = Math.cos(a) > .25; return top ? [c.back, mix(c.back, c.side, .5)] : [mul(w, .86), w]; }, { rows: 5, n: 9, l: q => l * (.42 - .12 * q), w: t.r[0] * .34, up: .34 }); return;
     }
     if (t.fin) {
       b.tube([[0, 1, 1], [.2, .8, 1], [.45, .55, .85], [.7, .3, .6], [1, .06, .15]].map(q => ({ p: P(q[0]), r: [t.r[0] * q[1], t.r[1] * q[2]], b: B(q[0]) })), 8, u => mix(c.belly, c.back, sm(-.6, -.1, u))); return;
@@ -251,15 +202,21 @@
       b.tube(fine.map(q => ({ p: [0, t.p[1] + q[1], t.p[2] + q[2]], r: t.r[0] * (1 - q[0] * .3), b: B(q[0]) })), 8, (u, tt) => tt > .88 ? c.tip : mix(mix(c.belly, c.back, sm(-.7, 0, u)), c.ringed || c.back, c.ringed ? sm(.25, .55, Math.sin(tt * 44)) * sm(.1, .22, tt) : 0)); return;
     }
     if (t.bushy) {
-      b.tube([[0, .45], [.2, .85], [.5, 1.15], [.8, .95], [1, .15]].map(q => ({ p: P(q[0]), r: [t.r[0] * q[1], t.r[1] * q[1]], b: B(q[0]) })), 7, (u, tt, k) => t.rings ? (k % 2 ? hx('#24211e') : hx('#a59c8d')) : c.tip && tt > .7 ? c.tip : mix(c.belly, c.back, sm(-.8, .1, u))); return;
+      const l = Math.hypot(t.d[1], t.d[2]), r = q => t.r[0] * (q < .2 ? .5 + 2 * q : q < .6 ? .9 + .3 * q : 1.08 - (q - .6) * 1.3), ring = q => Math.floor(q * 9) % 2 ? hx('#24211e') : hx('#a59c8d'), paint = (q, a) => { if (t.rings) return [ring(q), ring(q + .06)]; const k = mix(c.belly, mix(c.back, c.side, .55), sm(-.8, .1, Math.cos(a))); return q > .62 && c.tip ? [mix(k, c.tip, sm(.6, .72, q)), c.tip] : [mul(k, .85), k]; };
+      b.tube([0, .2, .45, .7, .9].map(q => ({ p: P(q), r: r(q) * .42, b: B(q) })), 7, (u, tt) => paint(tt * .9, u > 0 ? 0 : 3)[0]);
+      H.bush(b, P, B, q => r(q) * .36, paint, { rows: 11, n: 9, l: l * .3, w: t.r[0] * .36, up: .5 }); return;
     }
-    b.tube([[0, 1], [.5, .9], [1, .3]].map(q => ({ p: P(q[0]), r: [t.r[0] * q[1], t.r[1] * q[1]], b: B(q[0]) })), 6, (u, tt) => tt > .8 && S.crest ? c.crest : c.rump && u < 0 ? c.rump : c.back);
+const own = c.rump || c.back; b.tube([[0, 1], [.5, .9], [1, .3]].map(q => ({ p: P(q[0]), r: [t.r[0] * q[1], t.r[1] * q[1]], b: B(q[0]) })), 6, (u, tt) => tt > .8 && S.crest ? c.crest : c.rump && u < 0 ? c.rump : c.back);
+    /* a stump of a tail hides in its own hair */
+    if (S.hoof && !S.crest) { const l = Math.hypot(t.d[1], t.d[2]); HM.hide.bush(b, P, B, () => t.r[0] * .5, (q, a) => { const k = Math.cos(a) > .3 ? mix(own, c.back, .5) : own; return [mul(k, .88), k]; }, { rows: 5, n: 9, l: l * .5 + .03 * K, w: t.r[0] * .5, up: .4 }); } else if (t.r[0] > .03 && !S.crest) HM.hide.bush(b, P, B, () => t.r[0] * .6, () => [mul(c.back, .85), c.back], { rows: 4, n: 9, l: .07 * K, w: t.r[0] * .5, up: .6 });
   }
+  /* n more points than given along a smooth line through them */
+  F.curve = (P, n) => { const o = []; for (let i = 0; i <= n; i++) { const t = i / n * (P.length - 1), k = Math.min(P.length - 2, Math.floor(t)), u = t - k, a = P[Math.max(0, k - 1)], b = P[k], c = P[k + 1], d = P[Math.min(P.length - 1, k + 2)]; o.push(b.map((v, j) => .5 * (2 * v + (c[j] - a[j]) * u + (2 * a[j] - 5 * v + 4 * c[j] - d[j]) * u * u + (3 * v - a[j] - 3 * c[j] + d[j]) * u * u * u))); } return o; };
   F.horns = {};      /* more of them, by name: (b, S, c) => adds them to the head */
   function horns(b, kind, S) {
     if (!kind) return;
     const H = [3, 3, 0];
-    const run = (pts, r0, r1, col, mat, seg) => { for (const s of [1, -1]) { const n = pts.length; b.tube(pts.map((p, i) => ({ p: [p[0] * s, p[1] + (S.hd || 0), p[2]], r: M.lerp(r0, r1, i / (n - 1)), b: H })), seg || 6, col, { up: [.3, .2, 1], mat }); } };
+const run = (P, r0, r1, col, mat, seg) => { const pts = b.lite ? P : F.curve(P, (P.length - 1) * 4), burr = mat === 1 && r0 > .018 && kind !== 'curl'; for (const s of [1, -1]) { const n = pts.length; b.tube(pts.map((p, i) => { const q = i / (n - 1); return { p: [p[0] * s, p[1] + (S.hd || 0), p[2]], r: M.lerp(r0, r1, Math.pow(q, .8)) * (burr && i < 2 ? 1.35 - .2 * i : 1) * (1 + (mat === 1 && i && i < n - 1 ? .05 * Math.sin(i * 2.4) : 0)), b: H }; }), b.lite ? 5 : (seg || 6) + 2, col, { up: [.3, .2, 1], mat }); } };
     const bone = u => mix(hx('#8f7350'), hx('#dcc9a3'), .5 + .5 * u);
     if (kind === 'whitetail' || kind === 'ghost') {
       const g = kind === 'ghost', k = g ? 1.42 : 1, col = g ? hx('#ffdf8a') : (u, t) => mix(hx('#8f7350'), hx('#eadbb9'), t), mat = g ? 2 : 1;
@@ -293,8 +250,8 @@
   }
 
   /* bones, hit volumes and vitals */
-  function pack(b, parent, pos, S, L) {
-    const m = b.done(), n = parent.length, caps = [], mid = S.body.length >> 1;
+  function pack(m, parent, pos, S, L) {
+    const n = parent.length, caps = [], mid = S.body.length >> 1;
     const avg = (rows, k) => rows.reduce((a, r) => a + r[k], 0) / rows.length;
     const rear = S.body.slice(1, mid + 1), fore = S.body.slice(mid, S.body.length - 1);
     const R = rs => (avg(rs, 2) * .45 + avg(rs, 3) * .55);
@@ -326,44 +283,14 @@
     ptarmigan: { s: 1, l: .24, w: .095, h: .11, y: .19, neck: .07, tail: .13, c: { back: '#f3f7fa', side: '#ffffff', belly: '#ffffff', neck: '#fafcfd', head: '#f6f9fb', face: '#d2382e', beak: '#22201f', wing: '#fbfdfe', tail: '#1e1c1c', leg: '#eef2f5' } }
   };
   function bird(name) {
-    const L = BIRDS[name], b = new MB(), c = Object.fromEntries(Object.entries(L.c).map(([k, v]) => [k, hx(v)]));
+    const L = BIRDS[name], c = Object.fromEntries(Object.entries(L.c).map(([k, v]) => [k, hx(v)]));
     const l = L.l, y = L.y, nk = L.neck, hz = l * .5 + nk * .42, hy = y + L.h * .5 + nk, wq = l * (L.span || .62);
     const pos = [[0, y, 0], [0, y + L.h * .4, l * .36], [0, hy, hz], [L.w * .75, y + L.h * .45, l * .16], [L.w * .75 + wq, y + L.h * .45, l * .12], [-L.w * .75, y + L.h * .45, l * .16], [-L.w * .75 - wq, y + L.h * .45, l * .12], [0, y + L.h * .1, -l * .5], [L.w * .45, y - L.h * .55, 0], [L.w * .45, y * .42, -.012], [-L.w * .45, y - L.h * .55, 0], [-L.w * .45, y * .42, -.012]];
     const parent = [-1, 0, 1, 0, 3, 0, 5, 0, 0, 8, 0, 10];
-    b.tube([[-.56, -.02, .15, .15], [-.45, 0, .6, .6], [-.2, 0, 1, .95], [.08, 0, 1.05, 1], [.3, .02, .88, .9], [.44, .1, .5, .62], [.5, .2, .2, .25]].map(q => ({ p: [0, y + q[1] * L.h * 2, q[0] * l], r: [L.w * q[2], L.h * q[3]], b: [0, 0, 0] })), 9, (u, t, k, cx) => {
-      let col = mix(c.belly, c.side, sm(-.7, -.1, u)); col = mix(col, c.back, sm(.2, .8, u));
-      if (Math.abs(cx) > .5 && u > -.35 && t > .2 && t < .72) col = mix(col, c.wing, .85);
-      if (c.patch && Math.abs(cx) > .7 && t > .3 && t < .45 && u > -.2 && u < .3) col = c.patch;
-      return col;
-    });
-    b.tube([[0, 0, 1], [.45, .42, .62], [.85, .9, .5], [1, 1.02, .42]].map(q => ({ p: [0, M.lerp(y + L.h * .35, hy, q[1]), M.lerp(l * .34, hz, q[0])], r: L.w * .55 * q[2], b: q[0] < .3 ? [0, 1, .4] : q[0] > .9 ? [1, 2, .7] : [1, 1, 0] })), 7, (u, t) => c.ring && t > .3 && t < .5 ? c.ring : c.neck);
-    const hr = L.w * .42;
-    b.ell([0, hy + hr * .25, hz + hr * .15], [hr * .92, hr, hr * 1.15], 8, 6, (v, w) => w > .15 && v < .35 && v > -.5 ? c.face : c.head, { b: [2, 2, 0] });
-    b.cyl([0, hy + hr * .05, hz + hr * 1], [0, hy - hr * .15, hz + hr * (L.swim ? 2.6 : 1.9)], hr * (L.swim ? .42 : .34), hr * (L.swim ? .3 : .05), 6, c.beak, { b: [2, 2, 0], mat: 4 });
-    for (const s of [1, -1]) b.ell([hr * .78 * s, hy + hr * .45, hz + hr * .5], hr * .17, 5, 4, hx('#100c0a'), { b: [2, 2, 0], mat: 4 });
-    if (L.plume) b.tube([{ p: [0, hy + hr, hz + hr * .4], r: .003, b: [2, 2, 0] }, { p: [0, hy + hr * 2, hz + hr * .9], r: .006, b: [2, 2, 0] }, { p: [0, hy + hr * 2.2, hz + hr * 1.7], r: .011, b: [2, 2, 0] }, { p: [0, hy + hr * 1.8, hz + hr * 2.1], r: .004, b: [2, 2, 0] }], 5, hx('#1c1714'));
-    /* tail fan */
-    for (let k = -2; k <= 2; k++) { const a = k * .13, w = L.tail > .4 ? .022 : .035, z0 = -l * .48, z1 = z0 - L.tail * (1 - Math.abs(k) * (L.tail > .4 ? .2 : .06)); b.poly([[a * .08 - w * .4, y + L.h * .1, z0], [a * .08 + w * .4, y + L.h * .1, z0], [a * L.tail + w, y + L.h * .1 + L.tail * .1, (z0 + z1) / 2], [a * L.tail * 1.3, y + L.h * .1 + L.tail * .05, z1], [a * L.tail - w, y + L.h * .1 + L.tail * .1, (z0 + z1) / 2]], (p => mul(c.tail, .85 + .25 * Math.abs(k % 2))), { b: [7, 7, 0] }); }
-    /* open wings, shrunk away while the bird is on the ground */
-    for (const s of [1, -1]) {
-      const W = s > 0 ? 3 : 5, x0 = L.w * .7, Y = y + L.h * .45, q = wq;
-      if (L.span) {      /* a sail of skin between one long finger and the hind leg */
-        b.poly([[x0 * s, Y, l * .28], [(x0 + q * .5) * s, Y + .015, l * .5], [(x0 + q) * s, Y + .01, l * .42], [(x0 + q) * s, Y, -l * .05], [x0 * s, Y - .01, -l * .55]], p => mul(c.wing, p[2] < 0 ? .78 : 1.05), { b: [W, W, 0] });
-        b.poly([[(x0 + q) * s, Y + .01, l * .42], [(x0 + q * 1.6) * s, Y, l * .2], [(x0 + q * 2.15) * s, Y - .01, -l * .3], [(x0 + q * 1.5) * s, Y, -l * .12], [(x0 + q) * s, Y, -l * .05]], p => mul(c.wing, p[2] < 0 ? .72 : .95), { b: [W + 1, W + 1, 0] });
-        b.cyl([x0 * s, Y, l * .28], [(x0 + q) * s, Y + .01, l * .43], .014, .01, 5, c.back, { b: [W, W, 0] }); b.cyl([(x0 + q) * s, Y + .01, l * .43], [(x0 + q * 2.1) * s, Y - .01, -l * .27], .01, .003, 5, c.back, { b: [W + 1, W + 1, 0] });
-      } else {
-      b.poly([[x0 * s, Y, l * .3], [(x0 + q) * s, Y + .01, l * .34], [(x0 + q) * s, Y, -l * .22], [x0 * s, Y, -l * .3]], p => mul(c.wing, p[2] < 0 ? .85 : 1.05), { b: [W, W, 0] });
-      b.poly([[(x0 + q) * s, Y + .01, l * .34], [(x0 + q * 1.8) * s, Y, l * .18], [(x0 + q * 2.05) * s, Y, -l * .06], [(x0 + q * 1.6) * s, Y, -l * .26], [(x0 + q) * s, Y, -l * .22]], p => mul(c.wing, p[2] < 0 ? .75 : 1), { b: [W + 1, W + 1, 0] });
-      }
-      const lx = L.w * .45 * s, B = s > 0 ? 8 : 10;
-      b.cyl([lx, y - L.h * .5, 0], [lx, y * .42, -.012], .02 * L.s, .009, 5, mix(c.leg, c.belly, .4), { b: [B, B, 0] });
-      b.cyl([lx, y * .42, -.012], [lx, .012, .004], .008, .006, 5, c.leg, { b: [B + 1, B + 1, 0], mat: 4 });
-      for (const a of [-.5, 0, .5]) b.poly([[lx - .004, .012, 0], [lx + .004, .012, 0], [lx + Math.sin(a) * .05, .004, .05]], c.leg, { b: [B + 1, B + 1, 0] });
-    }
-    if (L.parts) L.parts(b, L, c);
+    const hr = L.w * .42, lods = HM.hide.bird(name, L, c, { hy, hz, hr, wq });
     const caps = [{ b: 0, a: [0, y, -l * .3], c: [0, y + L.h * .1, l * .3], r: L.h * 1.05, z: 'chest' }, { b: 1, a: [0, y + L.h * .6, l * .4], c: [0, hy, hz], r: L.w * .42, z: 'neck' }, { b: 2, a: [0, hy + hr * .2, hz], c: [0, hy, hz + hr * 1.3], r: hr * 1.15, z: 'head' }];
-    const g = b.done();
-    return { mesh: g, far: far(g, hy + hr), parent, pos, n: 12, caps, s: L.s, bird: true, B: L, len: l + L.tail, top: hy + hr, mid: [0, y + .05, -.05], heart: { b: 0, p: [0, y - .01, l * .16], r: L.h * .3 }, lung: { b: 0, p: [0, y, l * .08], r: L.h * .62 }, brain: { b: 2, p: [0, hy + hr * .35, hz], r: hr * .62 }, lie: L.w, hipY: y, R: (l + L.tail) * .8 };
+    const g = lods[0];
+    return { mesh: g, lite: lods[1], far: far(g, hy + hr), parent, pos, n: 12, caps, s: L.s, bird: true, B: L, len: l + L.tail, top: hy + hr, mid: [0, y + .05, -.05], heart: { b: 0, p: [0, y - .01, l * .16], r: L.h * .3 }, lung: { b: 0, p: [0, y, l * .08], r: L.h * .62 }, brain: { b: 2, p: [0, hy + hr * .35, hz], r: hr * .62 }, lie: L.w, hipY: y, R: (l + L.tail) * .8 };
   }
 
   /* ---------------- pose ---------------- */
@@ -398,10 +325,11 @@
   /* the skin exactly as it is drawn. The round shapes in caps are quick and a little generous, but ears, tails, antlers
      and the line of a back stick out of them, and those may be all that shows beside a rock */
   F.skin = (m, P, p0, p1) => {
-    const g = m.mesh, n = g.pos.length / 3, W = P.skin || (P.skin = new Float32Array(n * 3)), B = P.b, X = g.idx;
+    const g = m.lite || m.mesh, n = g.pos.length / 3, V = g.wei, W = P.skin || (P.skin = new Float32Array(n * 3)), B = P.b, X = g.idx;
     if (!P.skinned) {
       P.skinned = true;
-      for (let i = 0; i < n; i++) { const j = i * 3, q = i * 4, x = g.pos[j], y = g.pos[j + 1], z = g.pos[j + 2], a = g.bon[q] * 12, b = g.bon[q + 1] * 12, k = g.bon[q + 2] / 255, l = 1 - k; for (let c = 0; c < 3; c++) { const o = a + c * 4, u = b + c * 4; W[j + c] = (B[o] * x + B[o + 1] * y + B[o + 2] * z + B[o + 3]) * l + (B[u] * x + B[u + 1] * y + B[u + 2] * z + B[u + 3]) * k; } }
+      if (V) for (let i = 0; i < n; i++) { const j = i * 3, q = i * 4, x = g.pos[j], y = g.pos[j + 1], z = g.pos[j + 2]; W[j] = W[j + 1] = W[j + 2] = 0; for (let e = 0; e < 4; e++) { const w = V[q + e] / 255, a = g.bon[q + e] * 12; if (w) for (let c = 0; c < 3; c++) { const o = a + c * 4; W[j + c] += (B[o] * x + B[o + 1] * y + B[o + 2] * z + B[o + 3]) * w; } } }
+      else for (let i = 0; i < n; i++) { const j = i * 3, q = i * 4, x = g.pos[j], y = g.pos[j + 1], z = g.pos[j + 2], a = g.bon[q] * 12, b = g.bon[q + 1] * 12, k = g.bon[q + 2] / 255, l = 1 - k; for (let c = 0; c < 3; c++) { const o = a + c * 4, u = b + c * 4; W[j + c] = (B[o] * x + B[o + 1] * y + B[o + 2] * z + B[o + 3]) * l + (B[u] * x + B[u + 1] * y + B[u + 2] * z + B[u + 3]) * k; } }
     }
     const ox = p0[0], oy = p0[1], oz = p0[2], dx = p1[0] - ox, dy = p1[1] - oy, dz = p1[2] - oz; let best = 2, at = -1;
     for (let i = 0; i < X.length; i += 3) {
@@ -411,8 +339,8 @@
       const cx = sy * ez - sz * ey, cy = sz * ex - sx * ez, cz = sx * ey - sy * ex, v = (dx * cx + dy * cy + dz * cz) * q; if (v < 0 || u + v > 1) continue;
       const t = (fx * cx + fy * cy + fz * cz) * q; if (t >= 0 && t <= 1 && t < best) { best = t; at = X[i]; }
     }
-    if (at < 0) return null; const bone = g.bon[at * 4 + 2] > 127 ? g.bon[at * 4 + 1] : g.bon[at * 4];
-    return { t: best, bone, zone: m.horn !== undefined && at >= m.horn ? 'horn' : (m.bird ? BPART : PART)[bone] || (m.outer ? 'ear' : 'head') };      /* bones past the twentieth are trunks and jaws */
+    if (at < 0) return null; const bone = !V && g.bon[at * 4 + 2] > 127 ? g.bon[at * 4 + 1] : g.bon[at * 4];
+    return { t: best, bone, zone: at >= g.horn && at < g.hornEnd ? 'horn' : (m.bird ? BPART : PART)[bone] || (m.outer ? 'ear' : 'head') };      /* bones past the twentieth are trunks and jaws */
   };
   /* p0-p1 is one step of flight; dir the unit direction; pen how deep the shot goes; lim is where on the step something
      else is in the way, 1 if nothing. Returns null or {t, zone, x, y, z, heart, brain, acc, organ, line} */
