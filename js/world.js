@@ -170,6 +170,8 @@
   const DECK = {};
   /* stones whose posts are found from their shape, see posts() */
   const FIT = { boulder: 1, hoodoo: 1, icerock: 1 };
+  /* where a log touches the ground, along its underside */
+  const LIES = [-1.55, -.8, 0, .8, 1.6].map(z => [0, -.06, z]);
   HM.lands = { BIOMES, SOLID, STONE, COVER, HULL, BIG, DECK, FIT };
   const SNAG = HM.lands.SNAG = { bush: [.95, 0, 0], bushRed: [.9, 0, 0], sage: [.72, 0, 0], snowbush: [.8, 0, 0], pear: [.6, 1, 0], saguaro: [.42, 1, 1] };
 
@@ -198,13 +200,14 @@
   }
 
   /* Animals are kept out of a large stone by a handful of upright posts, which are quicker to ask than its faces. They are found from its real outline
-     between the knee and the chest: again and again the largest circle that still fits into what is left. Each is [x, z, radius, foot, top] */
-  function posts(m) {
-    if (m.posts) return m.posts;
+     between the knee and the chest: again and again the largest circle that still fits into what is left. Each is [x, z, radius, foot, top].
+     base: how high on the stone the ground reaches, for those that lie deep in it */
+  function posts(m, base) {
+    base = M.clamp(Math.round(base || 0), 0, 3); const had = m.posts || (m.posts = {}); if (had[base]) return had[base];
     const c = M.clamp(m.r / 26, .09, .26), R = m.r + c * 2, K = Math.ceil(2 * R / c), full = new Uint8Array(K * K), high = new Float32Array(K * K).fill(-9), T = m.t, at = v => Math.floor((v + R) / c);
     for (let k = 0; k < T.length; k += 9) {
       const e = (a, b) => Math.hypot(T[k + a] - T[k + b], T[k + a + 1] - T[k + b + 1], T[k + a + 2] - T[k + b + 2]), n = Math.ceil(Math.max(e(0, 3), e(3, 6), e(6, 0)) / c * 1.5) + 1;
-      for (let a = 0; a <= n; a++) for (let b = 0; b <= n - a; b++) { const u = a / n, v = b / n, w = 1 - u - v, y = T[k + 1] * w + T[k + 4] * u + T[k + 7] * v, o = at(T[k + 2] * w + T[k + 5] * u + T[k + 8] * v) * K + at(T[k] * w + T[k + 3] * u + T[k + 6] * v); if (y > high[o]) high[o] = y; if (y > .42 && y < 1.5) full[o] = 1; }
+      for (let a = 0; a <= n; a++) for (let b = 0; b <= n - a; b++) { const u = a / n, v = b / n, w = 1 - u - v, y = T[k + 1] * w + T[k + 4] * u + T[k + 7] * v, o = at(T[k + 2] * w + T[k + 5] * u + T[k + 8] * v) * K + at(T[k] * w + T[k + 3] * u + T[k + 6] * v); if (y > high[o]) high[o] = y; if (y > base + .42 && y < base + 1.5) full[o] = 1; }
     }
     /* whatever can't be reached from outside is inside */
     const open = new Uint8Array(K * K), q = [0]; open[0] = 1; while (q.length) { const o = q.pop(), i = o % K, j = (o - i) / K; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, y = j + b, t = y * K + x; if (x >= 0 && y >= 0 && x < K && y < K && !full[t] && !open[t]) { open[t] = 1; q.push(t); } } }
@@ -217,7 +220,7 @@
       const i = b % K, j = (b - i) / K, r = v * c + c * .2, w = Math.ceil(r / c) + 1; let top = 0; for (let y = Math.max(0, j - w); y <= Math.min(K - 1, j + w); y++) for (let x = Math.max(0, i - w); x <= Math.min(K - 1, i + w); x++) { const o = y * K + x, e = Math.hypot(x - i, y - j) * c; if (e > r + c * .5) continue; if (left[o]) { left[o] = 0; n--; } if (e < r * .8 && high[o] > top) top = high[o]; }
       out.push([(i + .5) * c - R, (j + .5) * c - R, r, 0, top]);
     }
-    return m.posts = out;
+    return had[base] = out;
   }
 
   function prepEnv(e) {
@@ -297,18 +300,30 @@
       return true;
     }
     plant(B, ns, r) {
-      const out = {}, sp = this.spawn, st = this, VARY = HM.stone ? HM.stone.vary : {}, base = {}; for (const k in VARY) VARY[k].forEach(n => { base[n] = k; });
+      const out = {}, sp = this.spawn, st = this, VARY = HM.stone ? HM.stone.vary : {}, SOLO = HM.stone ? HM.stone.solo : {}, base = {}; for (const Q of [VARY, SOLO]) for (const k in Q) Q[k].forEach(n => { base[n] = k; });
       /* o: a landmark put there on purpose. yaw which way it faces, y how far above the ground, hs its height */
       const put = (kind, x, z, s, hs, o) => {
         /* rocks come in a few shapes: the place decides which one lies there */
-        const V = VARY[kind], shape = V ? V[((Math.imul(Math.round(x * 8), 73856093) ^ Math.imul(Math.round(z * 8), 19349663)) >>> 5) % V.length] : kind;
-        const y = this.h(x, z), a = o && o.yaw !== undefined ? o.yaw : r() * TAU, l = out[shape] || (out[shape] = []);
-        const sink = o ? -(o.y || 0) : SOLID[kind] ? Math.min(.35, this.slope(x, z) * .4 * s) : .03, tone = o && o.tone !== undefined ? o.tone : r() * 2 - 1; if (!hs) hs = .88 + r() * .26;
+        const V = SOLO[kind] && this.slope(x, z) > .2 ? SOLO[kind] : VARY[kind], shape = V ? V[((Math.imul(Math.round(x * 8), 73856093) ^ Math.imul(Math.round(z * 8), 19349663)) >>> 5) % V.length] : kind;
+        const y = this.h(x, z), l = out[shape] || (out[shape] = []); let a = o && o.yaw !== undefined ? o.yaw : r() * TAU;
+        let sink = o ? -(o.y || 0) : SOLID[kind] ? Math.min(.35, this.slope(x, z) * .4 * s) : .03; const tone = o && o.tone !== undefined ? o.tone : r() * 2 - 1; if (!hs) hs = .88 + r() * .26;
         /* no tree stands in the middle of a rock, and no rock lies around a tree */
         if (!o && SOLID[kind]) { const R = SOLID[kind][0] * s; if (this.near(x, z, R + 3.4, q => { const e = (R + q.r) * .82; return M.dist2(x, z, q.x, q.z) < e * e; })) return; }
+        /* a fallen log lies along a hillside, not up it */
+        if (kind === 'log' && !o) { const g = this.grad(x, z), k = Math.hypot(g[0], g[1]); if (k > .04) a = Math.atan2(-g[1], g[0]) + (a / TAU - .5) * M.clamp(.12 / k, .08, 1.5); }
+        /* Whatever stands here is let down until all of its rim is in the ground. A stone that would sink too far into a hillside, or a tree whose roots would hang, is left out */
+        if (o && o.on) { const m = HM.models && HM.models.firm && HM.models.firm(shape); if (m) sink += m.y0 * s * hs; }
+        if (o && o.bury && HM.models && HM.models.skinOf) {      /* let down until that share of it is in the ground */
+          const P = HM.models.skinOf(shape), c = Math.cos(a), n = Math.sin(a), G = P.map(p => this.h(x + (p[0] * c + p[2] * n) * s, z + (-p[0] * n + p[2] * c) * s) - p[1] * s * hs).sort((a, b) => b - a); sink = y - G[Math.floor(P.length * o.bury)];
+        }
+        const foot = o && o.bury ? null : kind === 'log' ? LIES : (base[shape] && !(o && o.on) || !o && SOLID[kind]) && HM.models && HM.models.foot ? HM.models.foot(shape) : null;
+        if (foot) {
+          const c = Math.cos(a), n = Math.sin(a); let need = 0; for (const p of foot) { const X = p[0] * s, Z = p[2] * s; need = Math.max(need, y - sink + p[1] * s * hs + .06 - Math.max(this.h(x + X * c + Z * n, z - X * n + Z * c), this.water - .3)); }
+          const top = HM.models && HM.models.veg ? HM.models.veg(shape).h * s * hs : 1; if (!o && need > (base[shape] ? top * .42 : kind === 'log' ? .5 : .8)) return; sink += Math.min(need, top * .6);
+        }
         l.push(x, y - sink, z, s, Math.cos(a), Math.sin(a), tone, hs);
         const q = SOLID[kind], firm = (q || HULL[kind] || DECK[kind] || kind === 'log') && this.addFirm(shape, l, l.length - 8, kind), post = (...v) => { this.addSolid(...v).lone = !firm; };
-        const own = firm && FIT[kind] ? posts(HM.models.firm(shape)) : HULL[kind];
+        const own = firm && FIT[kind] ? posts(HM.models.firm(shape), o && o.bury ? sink / (s * hs) : 0) : HULL[kind];
         if (own) { const c = Math.cos(a), n = Math.sin(a), b = y - sink, v = firm && FIT[kind] ? s * hs : s; for (const q of own) post(x + (q[0] * c + q[1] * n) * s, z + (-q[0] * n + q[1] * c) * s, q[2] * s, b + (q[3] || 0) * v - .6, b + q[4] * v); }
         if (q && !(firm && FIT[kind])) post(x, z, q[0] * s, y - 1, y + q[1] * s);
         if (kind === 'log') { const cx = Math.sin(a), cz = Math.cos(a); for (const t of [-1.2, -.4, .4, 1.2]) post(x + cx * t * s, z + cz * t * s, .3 * s, y - 1, y + .5 * s); }
@@ -317,7 +332,7 @@
         const b = SNAG[kind], g = b ? this.cell(x, z) : -1; if (g >= 0) this.gb[g].push({ x, z, r: b[0] * s + (b[1] ? .34 : .15), k: kind, hard: b[1], firm: b[2] });
       };
       const free = (x, z, e) => { for (const t of this.taken) if (M.dist2(x, z, t[0], t[1]) < (t[2] + e) * (t[2] + e)) return false; return !B.keep || !B.keep(x, z, e); };
-      for (const q of B.marks || []) { put(q.k, q.x, q.z, q.s || 1, q.hs || 1, { yaw: q.yaw || 0, y: q.abs === undefined ? q.y || 0 : q.abs - this.h(q.x, q.z), tone: q.tone || 0 }); if (q.keep) this.taken.push([q.x, q.z, q.keep]); }
+      for (const q of B.marks || []) { put(q.k, q.x, q.z, q.s || 1, q.hs || 1, { yaw: q.yaw || 0, y: q.on ? this.slab(q.x, q.z, 1e9, false) - q.on - this.h(q.x, q.z) : q.abs === undefined ? q.y || 0 : q.abs - this.h(q.x, q.z), on: q.on, bury: q.bury, tone: q.tone || 0 }); if (q.keep) this.taken.push([q.x, q.z, q.keep]); }
       /* clumps in a certain place: [kind, x, z, how far, how many, smallest, largest] */
       for (const q of B.groves || []) for (let k = 0, tries = 0; k < q[4] && tries < q[4] * 12; tries++) { const a = r() * TAU, d = Math.sqrt(r()) * q[3], x = q[1] + Math.cos(a) * d, z = q[2] + Math.sin(a) * d; if (this.h(x, z) < (q[7] === undefined ? .35 : q[7]) || this.slope(x, z) > 1 || !free(x, z, .4)) continue; put(q[0], x, z, q[5] + r() * (q[6] - q[5])); k++; }
       const T = B.trees, lim = this.half - 8;

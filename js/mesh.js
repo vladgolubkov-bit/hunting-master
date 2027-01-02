@@ -445,7 +445,7 @@
   };
   /* lands.js grows the plants, rocks and ruins of the later tours with the same tools */
   HM.grow = { VEG, LEAF, STONE, BARK, BLADE, trunk, sprigs, inside, heart, bough, broadleaf, conifer, deadTree, moss, shrub, wisp, wisps, fern, flowers, rock, log, lily, three, shade, nrm, add, cross, dot };
-  const made = {}, firm = {};
+  const made = {}, firm = {}, feet = {};
   models.veg = k => { if (made[k]) return made[k]; const d = made[k] = VEG[k](); d.leafy = d.mat === LEAF; d.mat = new Float32Array(d.mat); return d; };
   /* the part of a plant or rock that stops a shot, as the very triangles on screen: t holds nine numbers for each,
      r is how far it reaches sideways, y0 and y1 are its lowest and highest point. null when a shot flies through */
@@ -456,6 +456,17 @@
     for (let i = 0; i < n; i++) { const v = l.idx[i] * 3, x = l.pos[v], y = l.pos[v + 1], z = l.pos[v + 2]; o.t.set([x, y, z], i * 3); o.r = Math.max(o.r, Math.hypot(x, z)); o.y0 = Math.min(o.y0, y); o.y1 = Math.max(o.y1, y); }
     return o;
   };
+
+  /* the open rim a trunk or a stone ends in below: [x, y, z] of its widest point in each of 40 directions. All of it belongs under the ground, see put() in world.js */
+  models.foot = k => {
+    if (feet[k]) return feet[k]; const l = models.veg(k).lods[0], n = l.solid || l.idx.length, E = new Map(), key = v => `${Math.round(l.pos[v * 3] * 500)},${Math.round(l.pos[v * 3 + 1] * 500)},${Math.round(l.pos[v * 3 + 2] * 500)}`; let y0 = 1e9; for (let i = 0; i < n; i++) y0 = Math.min(y0, l.pos[l.idx[i] * 3 + 1]);
+    for (let i = 0; i < n; i += 3) for (let j = 0; j < 3; j++) { const a = l.idx[i + j], b = l.idx[i + (j + 1) % 3]; if (l.pos[a * 3 + 1] > y0 + .6 || l.pos[b * 3 + 1] > y0 + .6) continue; const A = key(a), B = key(b); if (A !== B && !E.delete(B + '|' + A)) E.set(A + '|' + B, a); }
+    const far = []; for (const v of E.values()) { const x = l.pos[v * 3], y = l.pos[v * 3 + 1], z = l.pos[v * 3 + 2], i = Math.floor((Math.atan2(z, x) / TAU + 1) * 40) % 40, d = Math.hypot(x, z); if (!far[i] || d > far[i][3]) far[i] = [x, y, z, d]; }
+    return feet[k] = far.filter(Boolean);
+  };
+
+  /* a handful of points spread over a stone, to tell how much of it is in the ground */
+  models.skinOf = k => { const d = models.veg(k), l = d.lods[1] || d.lods[0]; if (!d.pts) { d.pts = []; const n = l.pos.length / 3, e = Math.max(1, Math.floor(n / 160)); for (let i = 0; i < n; i += e) d.pts.push([l.pos[i * 3], l.pos[i * 3 + 1], l.pos[i * 3 + 2]]); } return d.pts; };
 
   /* ---------- a ring of far mountains ---------- */
   models.mountains = (seed, o) => {

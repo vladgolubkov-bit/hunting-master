@@ -130,7 +130,7 @@ void main(){
 
   /* the meadow: matted blades, moss or sand, brighter where it stands up, in large soft patches of two colours */
   vec2 mA = uMean[0].xy, mB = uMean[1].xy; vec4 A = lay(p, uCoat[0], slip, dx, dy), B = vec4(.5, .5, mB);
-  A.ba = mix(mA, A.ba, smoothstep(.78, .94, N.y)); vec3 g = grassCol(p), c = g * (.86 + .28 * n2.r) * (1. + uCoat[0].w * (A.a - mA.y)) * (1. + 1.1 * clamp(A.b - mA.x, -.5, .4));
+  bool dune = uCoat[0].x == 4.; A.ba = mix(mA, A.ba, smoothstep(dune ? .78 : .46, dune ? .94 : .66, N.y));      /* wind leaves no ripples on a steep side */ vec3 g = grassCol(p), c = g * (.86 + .28 * n2.r) * (1. + uCoat[0].w * (A.a - mA.y)) * (1. + 1.1 * clamp(A.b - mA.x, -.5, .4));
   /* from afar one sees the tips of the grass and the wind that runs over them */
   float lawn = sp.a * smoothstep(10., 46., dist);
   if (lawn > .01) {
@@ -139,7 +139,7 @@ void main(){
     c = mix(c, afar * (1.1 - .42 * tufts), lawn * .85);
   }
   c *= 1. - .42 * sp.a * smoothstep(40., 12., dist);          /* in among the blades it is dark */
-  float level = smoothstep(.8, .95, N.y); lean.xz = (A.rg - .5) * 2. * uCoat[0].z * level;
+  float level = smoothstep(dune ? .8 : .5, dune ? .95 : .75, N.y); lean.xz = (A.rg - .5) * 2. * uCoat[0].z * level;
 
   /* bare ground. Where the two meet, whatever stands higher wins */
   float path = 0., cut = 0., shine = 0.; vec3 dirt = uG[2];
@@ -170,7 +170,7 @@ void main(){
   if (uWet.x > 0.) pool = smoothstep(.0, .035, n1.r * .45 + n2.a * .55 - mix(.84, .53, uWet.x) - (mix(A.b, B.b, path) - .5) * .05 * (1. - soft)) * smoothstep(.955, .985, N.y) * smoothstep(uWet.y, uWet.y * .5, up) * smoothstep(.02, .1, up) * smoothstep(.5, .2, sp.a * (1. - path));
 
   /* what lies strewn on top: leaves under the trees, stones on a slope. Where there is little of it only the highest pieces show */
-  float some = clamp(uStrew.x + uStrew.y * (1. - sp.b) + uStrew.z * path + uStrew.w * (n1.a * .6 + n2.a * .5 - .55) * 3., 0., 1.) * (1. - .6 * sp.a * (1. - path)) * (1. - .85 * pool), lies = 0.;
+  float some = clamp(uStrew.x + uStrew.y * (1. - sp.b) + uStrew.z * path + uStrew.w * (n1.a * .6 + n2.a * .5 - .55) * 3., 0., 1.) * (1. - .6 * sp.a * (1. - path)) * (1. - .85 * pool) * smoothstep(.6, .82, N.y), lies = 0.;      /* nothing stays lying on a steep side */
   if (some > .04) {
     mat2 turn = mat2(.8, .6, -.6, .8); vec4 C = soft < 1. ? lay(p * turn + 3.1, uCoat[2], slide, turn * dx, turn * dy) : vec4(.5, .5, .3, .4); float k = C.a * 3., rank = (fract(k) - .12) / .76;
     lies = mix(smoothstep(.15, .24, C.b) * smoothstep(-.05, .05, some * 1.08 - rank), some * .5, soft);
@@ -193,7 +193,7 @@ void main(){
     vec3 w = sides(N), q = vP * uCliff.y, Q = vP * uCliff.y * .23 + n1.r * .05; Grain s = grainAt(q, w, uCliff.x, uCliff.x == 2. ? 0. : uCliff.x, px * uCliff.y, py * uCliff.y), G = grainAt(Q, w, uCliff.x, uCliff.x == 2. ? 0. : uCliff.x, px * uCliff.y * .23, py * uCliff.y * .23);
     float band = mix(1., .6 + .8 * texture(uNoise, vec2(vP.x * .006 + vP.z * .007, vP.y * .17 + n1.g * .12)).r, uCliff.w * (1. - w.y)), near = smoothstep(150., 50., dist);
     slope = mix(slope, smoothstep(.3, .7, slope + (s.high - .5) * (uCliff.x == 2. ? .3 : .7)), 1. - soft);
-    rock *= (.5 + .5 * G.tone + .5 * mix(.5, s.tone, near)) * mix(.5, 1.12, smoothstep(.15, .6, G.high)) * mix(1., mix(.62, 1.1, smoothstep(.12, .6, s.high)), near) * band; lean = mix(lean, (G.lean * 1.15 + s.lean * near) * uCliff.z, min(1., slope * 1.5));
+    rock *= (.5 + .5 * G.tone + .5 * mix(.5, s.tone, near)) * mix(.5, 1.12, smoothstep(.15, .6, G.high)) * mix(1., mix(.62, 1.1, smoothstep(.12, .6, s.high)), near) * band; lean = mix(lean, (G.lean * .6 + s.lean * near) * uCliff.z, min(1., slope * 1.5));
   }
   if (uLand.y > 0.) {          /* the face of a glacier: blue where it is deep, white where it weathers, in layers and streaks */
     icy = smoothstep(uLand.y - 7., uLand.y + 7., vP.z + (n1.r - .5) * 18.) * smoothstep(.95, .72, N.y);
@@ -242,7 +242,7 @@ void main(){
   /* whatever is wet shines back at the sky */
   float gloss = clamp(max(max(shine * uWet.z * smoothstep(.3, .7, n2.a * .6 + n1.b * .4), wet * .7 * (1. - sn)), pool), 0., 1.);
   if (gloss > .01) {
-    vec3 r = reflect(-V, N); r.y = abs(r.y); float f = .03 + mix(.3, .92, pool) * pow(1. - max(dot(N, V), 0.), 5.), s = mix(22., 420., pool);
+    vec3 r = reflect(-V, N); r.y = abs(r.y); float f = .03 + mix(.3, .92, pool) * pow(1. - clamp(dot(N, V), 0., 1.), 5.), s = mix(22., 420., pool);
     col = mix(col, skyAt(r), f * gloss) + uSunCol * pow(max(dot(r, uSunDir), 0.), s) * mix(.1, 4., pool) * gloss * sh;
   }
   if (icy > 0.) col += vec3(.02, .09, .14) * icy * slope;
@@ -297,7 +297,7 @@ uniform vec3 uTip, uDry, uEar;
 uniform vec4 uSway;
 uniform vec4 uEye;                   /* to the right of the camera, how large a pixel is a meter away, how slowly a tuft comes up as one walks towards it */
 uniform vec4 uPush[6];               /* whoever walks through: where, how wide, how much */
-out vec3 vP; out vec3 vN; out vec3 vC; out vec2 vH;
+centroid out vec3 vP; centroid out vec3 vN; centroid out vec3 vC; centroid out vec2 vH;      /* centroid: a blade thinner than a pixel is measured where it is, not beside itself */
 void main(){
   vec4 iA = lot(); float c1 = iA.w, t = aPos.y;
   vec2 w = iC.xy + iA.xy * uLot.z, rel = w - uCam.xz;
@@ -331,7 +331,7 @@ void main(){
   gl_Position = uVP * vec4(vP, 1.);
 }`,
   HEAD + ENV + `
-in vec3 vP; in vec3 vN; in vec3 vC; in vec2 vH; out vec4 o;
+centroid in vec3 vP; centroid in vec3 vN; centroid in vec3 vC; centroid in vec2 vH; out vec4 o;
 /* one look at the shadow is enough for something this thin */
 float shade(vec3 P){
   if (uShP.w < .5) return 1.;
@@ -343,8 +343,8 @@ float shade(vec3 P){
 void main(){
   vec3 V = normalize(uCam - vP), N = normalize(vN); if (dot(N, V) < 0.) N = -N;
   N = normalize(mix(N, vec3(0., 1., 0.), .5));
-  float sh = shade(vP) * mix(.35, 1., vH.x);
-  vec3 c = light(vC, N, V, sh, .42 + .58 * vH.x, .85 * vH.x, .03 * vH.x, .06);
+  float t = clamp(vH.x, 0., 1.), sh = shade(vP) * mix(.35, 1., t);
+  vec3 c = light(max(vC, 0.), N, V, sh, .42 + .58 * t, .85 * t, .03 * t, .06);
   o = vec4(fog(c, vP), 1.);
 }`];
 
@@ -365,7 +365,7 @@ uniform vec4 uSize;                  /* smallest, largest, how closely it follow
 uniform vec3 uShade[3];
 uniform vec4 uSway;
 uniform vec4 uPush[6];
-out vec3 vP; out vec3 vN; out vec4 vC;
+centroid out vec3 vP; centroid out vec3 vN; centroid out vec4 vC;
 void main(){
   vec4 iA = lot(), c = fract(iA.w * vec4(13.7, 71.3, 37.9, 97.1) + vec4(.1, .3, .7, .9));
   vec2 w = iC.xy + iA.xy * uLot.z; float d = length(w - uCam.xz), here = clamp((uBand.x - d) / (uBand.x * uBand.y), 0., 1.);
@@ -385,7 +385,7 @@ void main(){
 }`,
   HEAD + ENV + `
 uniform vec4 uStuff;                 /* light through it, shine, glow, two sides */
-in vec3 vP; in vec3 vN; in vec4 vC; out vec4 o;
+centroid in vec3 vP; centroid in vec3 vN; centroid in vec4 vC; out vec4 o;
 float shade(vec3 P){
   if (uShP.w < .5) return 1.;
   vec3 a = (uShM0 * vec4(P + vec3(0., uShP.x * 1.5, 0.), 1.)).xyz; vec2 q = abs(a.xy - .5);
@@ -395,7 +395,7 @@ float shade(vec3 P){
 }
 void main(){
   vec3 V = normalize(uCam - vP), N = normalize(vN); if (uStuff.w > .5) { if (dot(N, V) < 0.) N = -N; N = normalize(mix(N, vec3(0., 1., 0.), .35)); }
-  vec3 c = light(vC.rgb, N, V, shade(vP), mix(.5, 1., vC.a), uStuff.x, uStuff.y, .08) + vC.rgb * uStuff.z;
+  vec4 a = clamp(vC, 0., 4.); vec3 c = light(a.rgb, N, V, shade(vP), mix(.5, 1., min(a.a, 1.)), uStuff.x, uStuff.y, .08) + a.rgb * uStuff.z;
   o = vec4(fog(c, vP), 1.);
 }`];
 

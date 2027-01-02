@@ -91,7 +91,10 @@
   }
   /* A natural stone, or a few that lie together. o.parts: [x, z, width, height, depth, how deep it sits, faces, how far off the ground] of each, o.a, o.b: its light and dark colour,
      o.rough: how uneven, o.wave: how many bumps to a meter, o.strata: [thickness of a layer, how far layers stick out], o.joint: how many clefts run through it, o.cell: size of the cubes */
+  let alone = false;
   function rock(seed, o) {
+    /* on a slope: only the large one of a group, grown on below so that the hillside can close around it */
+    if (alone) { const p = o.parts[0]; o = Object.assign({}, o, { parts: [p], cut: Math.min(o.cut === undefined ? -.3 : o.cut, -p[3] * 1.15) }); }
     const r = M.rng(seed), A = hx(o.a), B = hx(o.b), mid = p => p[3] * (1 - 2 * (p[5] === undefined ? .22 : p[5])) + (p[7] || 0), T = o.parts.map(p => split(r, [p[2], p[3], p[4]], Object.assign({}, o, { at: [p[0], mid(p), p[1]], soft: (o.soft || .1) * Math.min(1, p[2] * 1.2), n: p[6] || o.n, foot: p[7] ? -1 : o.foot }))), C = o.parts.map(p => [p[0], mid(p), p[1], hyp(p[2], p[3], p[4]) * 1.05]);
     const J = Array.from({ length: o.joint || 0 }, (_, i) => { const a = i * 2.1 + r() * 1.2, u = i % 2 ? .15 + r() * .3 : 1.2 + r() * .4, q = o.parts[0]; return [Math.cos(a) * Math.cos(u), Math.sin(u), Math.sin(a) * Math.cos(u), (r() - .5) * q[2] * .7, C[0][1] + (r() - .5) * q[3] * .5]; });
     const am = o.rough === undefined ? .07 : o.rough, fr = o.wave || 1.1, st = o.strata, jw = o.cell * .9, off = seed * 1.37;
@@ -102,8 +105,9 @@
       for (const j of J) { const q = Math.abs(j[0] * (x - j[3]) + j[1] * (y - j[4]) + j[2] * z + .12 * n3(x * 1.3, y * 1.3 + 9, z * 1.3)); if (q < jw) d += (1 - q / jw) * o.cell * .85; }
       return d - am * (fbm3(x * fr + off, y * fr, z * fr, 3) + (o.bite ? o.bite * Math.min(0, n3(x * fr * .6 + 3, y * fr * .6 + off, z * fr * .6) + .25) : 0));
     };
-    let w = 0, hh = 0, dd = 0; o.parts.forEach(p => { w = Math.max(w, Math.abs(p[0]) + p[2]); dd = Math.max(dd, Math.abs(p[1]) + p[4]); hh = Math.max(hh, mid(p) + p[3]); }); const e = am * 1.6 + .1 + (st ? st[1] * w : 0), cut = o.cut === undefined ? -.3 : o.cut;
-    return mould(f, [-w - e, cut - o.cell * 2, -dd - e], [w + e, hh + e, dd + e], o.cell, { cut, reach: o.reach || o.cell * .9, col(p, n, open, edge) {
+    let w = 0, hh = 0, dd = 0; /* its corners reach further out than the egg it was split from: the box has to hold them all, or a side would be left open */
+    o.parts.forEach(p => { w = Math.max(w, Math.abs(p[0]) + p[2] * 1.35); dd = Math.max(dd, Math.abs(p[1]) + p[4] * 1.35); hh = Math.max(hh, mid(p) + p[3] * (p[7] ? 1.25 : 1.08)); }); const e = am * 1.6 + .1 + (st ? st[1] * w : 0), cut = o.cut === undefined ? -.3 : o.cut;
+    return mould(f, [-w - e, Math.max(cut - o.cell * 2, o.parts.every(p => p[7]) ? Math.min(...o.parts.map(p => mid(p) - p[3] * 1.4)) - e : -99), -dd - e], [w + e, hh + e, dd + e], o.cell, { cut, reach: o.reach || o.cell * .9, col(p, n, open, edge) {
       let t = 1; for (let i = 0, m = 1e9; i < T.length; i++) { const v = T[i](p[0], p[1], p[2]); if (v < m) { m = v; t = T[i].tone(p[0], p[1], p[2]); } }
       const k = M.sat(.5 + .75 * fbm3(p[0] * .9 + off, p[1] * .9, p[2] * .9, 2) + (o.band ? o.band * Math.sin(p[1] * 5.3 + 1.4 * n3(p[0] * .6, p[1], p[2] * .6)) : 0));
       return o.paint ? o.paint(p, n, open, edge, mix(B, A, k), t) : shade(mix(B, A, k), t * (.5 + .5 * open) * (1 + M.clamp(edge * 1.1, -.22, .2)));
@@ -115,21 +119,41 @@
   /* an entry for the list of plants and rocks. skin: [which grain, tiles a meter, depth of the grain, how much grows or lies on top], over: its colour, wear: [spots of lichen, bands, streaks of rain, damp foot] */
   K.entry = (lods, skin, over, wear, more) => Object.assign({ lods }, K.size(lods[0]), { mat: [.35, .05, .25, 0], skin: new Float32Array(skin), over: new Float32Array(M.lin(over || '#808080')), wear: new Float32Array(wear || [0, 0, 0, .5]) }, more);
 
+  /* A stone is open below, where nobody looks. On a slope one would look: there its open rim goes on, straight down and a little inwards, so that it stands
+     in the hillside instead of over it. deep: how far. world.js then sinks each stone until all of its rim is in the ground, see foot() in mesh.js */
+  function hem(l, deep) {
+    const n = l.pos.length / 3, E = new Map(), at = new Map(), I = Array.from(l.idx);
+    for (let i = 0; i < l.idx.length; i += 3) for (let k = 0; k < 3; k++) { const a = l.idx[i + k], b = l.idx[i + (k + 1) % 3]; if (!E.delete(b * n + a)) E.set(a * n + b, [a, b]); }
+    const down = v => { if (!at.has(v)) at.set(v, n + at.size); return at.get(v); };
+    for (const [a, b] of E.values()) { const c = down(a), d = down(b); I.push(b, a, c, b, c, d); }
+    const m = n + at.size, grow = (a, w) => { if (!a) return a; const o = new a.constructor(m * w); o.set(a); return o; }, pos = grow(l.pos, 3), nor = grow(l.nor, 4), col = grow(l.col, 4), mor = grow(l.mor, 3), uv = grow(l.uv, 2);
+    for (const [v, w] of at) {
+      let x = l.nor[v * 4], z = l.nor[v * 4 + 2]; const q = hyp(x, z) || 1, t = deep * .12; x /= q; z /= q;
+      for (const a of [pos, mor]) if (a) { a[w * 3] = a[v * 3] - x * t; a[w * 3 + 1] = a[v * 3 + 1] - deep; a[w * 3 + 2] = a[v * 3 + 2] - z * t; }
+      nor[w * 4] = x * 126; nor[w * 4 + 1] = -15; nor[w * 4 + 2] = z * 126; nor[w * 4 + 3] = l.nor[v * 4 + 3]; for (let i = 0; i < 3; i++) col[w * 4 + i] = l.col[v * 4 + i] * .86; if (uv) { uv[w * 2] = uv[v * 2]; uv[w * 2 + 1] = uv[v * 2 + 1]; }
+    }
+    const idx = m > 65535 ? new Uint32Array(I) : new Uint16Array(I); return Object.assign({}, l, { pos, nor, col, mor, uv, idx, solid: idx.length, shade: idx.length });
+  }
+  K.hem = (d, deep) => { d.lods = d.lods.map(l => hem(l, deep)); return d; };
+
   /* ---------------- rocks that lie about ---------------- */
   /* Some kinds come in several shapes. world.js hands them out by place */
-  const vary = K.vary = {};
-  const set = (kind, list, make) => { vary[kind] = list.map((q, i) => { const name = kind + (i ? i + 1 : ''); VEG[name] = () => make(...q); return name; }); };
+  const vary = K.vary = {}, solo = K.solo = {};
+  /* Most come in groups, a large one with small ones at its foot. Those suit flat ground. one: for a hillside there are also shapes that stand alone, see world.js */
+  const set = (kind, list, make, one) => {
+    if (one) solo[kind] = list.slice(0, 2).map((q, i) => { const name = kind + 'S' + (i ? i + 1 : ''); VEG[name] = () => { alone = true; try { const d = make(...q); return K.hem(d, d.r * .36); } finally { alone = false; } }; return name; });
+    vary[kind] = list.map((q, i) => { const name = kind + (i ? i + 1 : ''); VEG[name] = () => { const d = make(...q); return d.hem === 0 ? d : K.hem(d, d.hem || .25 + d.r * .3); }; return name; }); };
   /* fieldstones: one large and one or two small ones beside it. k: [width, height, depth, side and side of the small ones, how many] */
   const few = (seed, k, o) => rock(seed, Object.assign({ cell: .17, n: 14, deep: .34, soft: .09, rough: .07, wave: 1.5, parts: [[0, 0, .95 * k[0], .6 * k[1], .8 * k[2], .16], [1.12 * k[3], .5 * k[4], .34, .25, .3, .2, 10], [-.72 * k[4], 1.02 * k[3], .24, .18, .26, .2, 9]].slice(0, k[5]) }, o));
   const SETS = [[1, 1, 1, 1, 1, 3], [1.12, .78, 1, -1, 1, 2], [.82, 1.28, .95, 1, -1, 2]], GREY = { a: '#92958d', b: '#6a6e69' };
-  set('rock', SETS.map((k, i) => [131 + i * 3, k]), (seed, k) => K.entry(few(seed, k, GREY), [0, .42, 1, .3], '#5d6b36', [.75, 0, .3, .8], { near: 40, far: 175 }));
+  set('rock', SETS.map((k, i) => [131 + i * 3, k]), (seed, k) => K.entry(few(seed, k, GREY), [0, .42, 1, .3], '#5d6b36', [.75, 0, .3, .8], { near: 40, far: 175 }), 1);
   /* a boulder the ice left behind: split faces, and the pieces that came off it at its foot */
-  const lone = (seed, k, o) => rock(seed, Object.assign({ cell: .25, n: 20, deep: .34, soft: .11, rough: .14, wave: .8, bite: .9, parts: [[0, 0, 2.3 * k[0], 1.55 * k[1], 2 * k[2], .12], [2.3 * k[3], 1.05 * k[4], .74, .54, .6, .18, 11], [-1.9 * k[4], 1.75 * k[3], .5, .36, .52, .18, 10], [1.3 * k[4], -2.1 * k[3], .42, .3, .38, .2, 9]] }, o));
+  const lone = (seed, k, o) => rock(seed, Object.assign({ cell: .25, n: 20, deep: .34, soft: .11, rough: .14, wave: .8, bite: .9, cut: -.9, parts: [[0, 0, 2.3 * k[0], 1.55 * k[1], 2 * k[2], .12], [2.3 * k[3], 1.05 * k[4], .74, .54, .6, .18, 11], [-1.9 * k[4], 1.75 * k[3], .5, .36, .52, .18, 10], [1.3 * k[4], -2.1 * k[3], .42, .3, .38, .2, 9]] }, o));
   const BIG = [[1, 1, 1, 1, 1], [.92, 1.16, 1.05, -1, 1]];
-  set('boulder', BIG.map((k, i) => [137 + i * 4, k]), (seed, k) => K.entry(lone(seed, k, GREY), [0, .3, 1.15, .42], '#57672f', [.8, 0, .45, .7], { near: 74 }));
+  set('boulder', BIG.map((k, i) => [137 + i * 4, k]), (seed, k) => K.entry(lone(seed, k, GREY), [0, .3, 1.15, .42], '#57672f', [.8, 0, .45, .7], { near: 74 }), 1);
   /* the canyon: sandstone that breaks along its layers */
   const RED = { a: '#e0996a', b: '#b56a45' };
-  set('redrock', [[139, [1.25, .95, 1, 1, 1, 3]], [145, [1.1, 1.3, .95, -1, 1, 2]], [148, [1.3, .8, 1.15, 1, -1, 2]]], (seed, k) => K.entry(few(seed, k, Object.assign({ strata: [.23, .13], soft: .06, deep: .26, n: 12, top: .72 }, RED)), [2, .4, 1, .16], '#d9aa78', [.1, .6, .2, .3], { near: 44, far: 190 }));
+  set('redrock', [[139, [1.25, .95, 1, 1, 1, 3]], [145, [1.1, 1.3, .95, -1, 1, 2]], [148, [1.3, .8, 1.15, 1, -1, 2]]], (seed, k) => K.entry(few(seed, k, Object.assign({ strata: [.23, .13], soft: .06, deep: .26, n: 12, top: .72 }, RED)), [2, .4, 1, .16], '#d9aa78', [.1, .6, .2, .3], { near: 44, far: 190 }), 1);
   function hoodoo(seed, k) {
     const r = M.rng(seed), A = hx(RED.a), B = hx('#a5583a'), C = hx('#ecb98a'), cap = split(r, [1.55 * k, .8, 1.4 * k], { n: 16, deep: .22, soft: .12, at: [.12, 7.6, 0], foot: -1, top: .62 }), R = t => M.lerp(1.75, .7, Math.pow(M.sat(t), .6)) * k, o1 = seed * 1.3;
     const wide = y => { const q = y / .52 + .2 * n3(y * .3, seed, 0), i = Math.floor(q), t = q - i, a = TB[(i * 7919 + seed) & 4095], b = TB[((i + 1) * 7919 + seed) & 4095]; return 1 + .17 * (a + (b - a) * sm(.7, 1, t)) - .09 * sm(.84, 1, t) * sm(1.16, 1, t); };
@@ -138,15 +162,19 @@
   }
   set('hoodoo', [[149, 1], [152, .86]], (seed, k) => K.entry(hoodoo(seed, k), [2, .3, 1.1, .1], '#d09a68', [.06, .9, .4, .3], { near: 84 }));
   /* the mountain tour: dark splintered rock that stands on end */
-  set('icerock', [[151, [1.45, 1.55, 1.25, 1, 1]], [155, [1.2, 1.95, 1.3, -1, 1]]], (seed, k) => K.entry(rock(seed, { a: '#8793a1', b: '#566170', cell: .21, n: 15, deep: .42, soft: .06, rough: .1, wave: 1, parts: [[0, 0, k[0], k[1], k[2], .2], [1.25 * k[3], .6, .62, .8, .55, .2, 11], [-.9 * k[3], .95, .42, .42, .4, .2, 9]] }), [1, .34, 1.15, 0], '#808080', [.25, 0, .3, .5], { near: 62 }));
+  set('icerock', [[151, [1.45, 1.55, 1.25, 1, 1]], [155, [1.2, 1.95, 1.3, -1, 1]]], (seed, k) => K.entry(rock(seed, { a: '#8793a1', b: '#566170', cell: .21, n: 15, deep: .42, soft: .06, rough: .1, wave: 1, parts: [[0, 0, k[0], k[1], k[2], .2], [1.25 * k[3], .6, .62, .8, .55, .2, 11], [-.9 * k[3], .95, .42, .42, .4, .2, 9]] }), [1, .34, 1.15, 0], '#808080', [.25, 0, .3, .5], { near: 62 }), 1);
 
   /* ---------------- savanna: old granite, rounded by sun and rain ---------------- */
   const SUN = { a: '#ab8f77', b: '#7c6755' };
-  set('kopje', [[341, [1, 1, 1, 1, 2]], [343, [1.06, .82, .94, -1, 3]], [346, [.88, 1.14, 1, 1, 2]]], (seed, k) => K.entry(rock(seed, Object.assign({ cell: .36, n: 11, deep: .24, soft: .6, rough: .2, wave: .55, parts: [[0, 0, 3.4 * k[0], 2.3 * k[1], 3 * k[2], .2], [3.3 * k[3], 1.7, 1.15, .95, 1, .2, 10], [-.5 * k[3], .3, 1.3, .8, 1.2, .2, 11, 3.05 * k[1]]].slice(0, k[4]) }, SUN)), [0, .26, 1.05, .1], '#c9ac80', [.95, 0, .8, .45], { near: 84 }));
-  set('granite', [[347, SETS[0]], [350, SETS[1]], [353, SETS[2]]], (seed, k) => K.entry(few(seed, k, Object.assign({ soft: .3, n: 10, deep: .22, rough: .08, wave: 1.1 }, SUN)), [0, .4, 1, .1], '#c9ac80', [.85, 0, .5, .5], { near: 42, far: 185 }));
+  /* Great round boulders, whole all the way round: they lie half in the hillside, and where the hill falls away one sees their underside. world.js lets each of them
+     down until a given share of it is in the ground */
+  set('kopje', [[341, [1, 1, 1]], [343, [.84, 1.2, .9]], [346, [1.2, .82, 1.04]], [349, [.94, 1.04, 1.14]]], (seed, k) => K.entry(rock(seed, Object.assign({ cell: .36, n: 15, deep: .24, soft: .7, rough: .2, wave: .55, cut: -9, parts: [[0, 0, 3.4 * k[0], 2.45 * k[1], 3 * k[2], 0, 15, .02]] }, SUN)), [0, .26, 1.05, .1], '#c9ac80', [.95, 0, .8, 0], { near: 84, hem: 0 }));
+  /* a round boulder that rests on others: whole, with an underside. world.js lays it on top of whatever stands there */
+  set('tor', [[361, [1, 1, 1]], [364, [1.15, .82, .95]], [367, [.86, 1.12, .9]]], (seed, k) => K.entry(rock(seed, Object.assign({ cell: .24, n: 13, deep: .2, soft: .5, rough: .15, wave: .7, cut: -1, parts: [[0, 0, 1.85 * k[0], 1.25 * k[1], 1.65 * k[2], 0, 13, .02]] }, SUN)), [0, .3, 1.05, .1], '#c9ac80', [.95, 0, .6, 0], { near: 66, hem: 0 }));
+  set('granite', [[347, SETS[0]], [350, SETS[1]], [353, SETS[2]]], (seed, k) => K.entry(few(seed, k, Object.assign({ soft: .3, n: 10, deep: .22, rough: .08, wave: 1.1 }, SUN)), [0, .4, 1, .1], '#c9ac80', [.85, 0, .5, .5], { near: 42, far: 185 }), 1);
   /* ---------------- jungle: limestone under moss ---------------- */
   const LIME = { a: '#a3a88f', b: '#6f7760' }, MOSS = '#56702a';
-  set('mossrock', [[521, SETS[0]], [524, SETS[1]], [527, SETS[2]]], (seed, k) => K.entry(few(seed, k, Object.assign({ soft: .16, rough: .1, wave: 1.3 }, LIME)), [3, .42, 1.1, .74], MOSS, [.3, 0, .5, .9], { near: 42, far: 185 }));
+  set('mossrock', [[521, SETS[0]], [524, SETS[1]], [527, SETS[2]]], (seed, k) => K.entry(few(seed, k, Object.assign({ soft: .16, rough: .1, wave: 1.3 }, LIME)), [3, .42, 1.1, .74], MOSS, [.3, 0, .5, .9], { near: 42, far: 185 }), 1);
   /* a cliff tooth the rain has cut flutes into */
   function crag(seed, k) {
     const r = M.rng(seed), A = hx(LIME.a), B = hx(LIME.b), T = [[0, 0, 2.1, 3.3, 1.9], [1.75 * k, .7, 1.3, 2.1, 1.25], [-1.6 * k, -.5, 1.15, 1.6, 1.2], [.3, 1.8 * k, 1, 1.15, .9]].map(q => split(r, [q[2], q[3], q[4]], { n: 17, deep: .36, soft: .14, at: [q[0], q[3] * .55, q[1]] })), o1 = seed * .77;
@@ -156,22 +184,22 @@
   set('crag', [[523, 1], [529, -1]], (seed, k) => K.entry(crag(seed, k), [1, .28, 1.2, .62], MOSS, [.3, 0, .9, .6], { near: 84 }));
   /* ---------------- steppe: what the glacier carried here ---------------- */
   const COLD = { a: '#9a9da1', b: '#666b73' };
-  set('erratic', [[647, [.8, .92, .82, 1, 1]], [650, [.84, .8, .9, -1, 1]]], (seed, k) => K.entry(lone(seed, k, Object.assign({ cell: .23, soft: .2, deep: .26, rough: .11 }, COLD)), [0, .32, 1.1, .2], '#8a8350', [.95, 0, .35, .55], { near: 66 }));
-  set('greystone', [[653, SETS[0]], [656, SETS[1]], [659, SETS[2]]], (seed, k) => K.entry(few(seed, k, COLD), [1, .42, 1, .18], '#8a8350', [.8, 0, .2, .6], { near: 40, far: 175 }));
+  set('erratic', [[647, [.8, .92, .82, 1, 1]], [650, [.84, .8, .9, -1, 1]]], (seed, k) => K.entry(lone(seed, k, Object.assign({ cell: .23, soft: .2, deep: .26, rough: .11 }, COLD)), [0, .32, 1.1, .2], '#8a8350', [.95, 0, .35, .55], { near: 66 }), 1);
+  set('greystone', [[653, SETS[0]], [656, SETS[1]], [659, SETS[2]]], (seed, k) => K.entry(few(seed, k, COLD), [1, .42, 1, .18], '#8a8350', [.8, 0, .2, .6], { near: 40, far: 175 }), 1);
   /* ---------------- caldera: lava that has cooled ---------------- */
   const BAS = hx('#68646a'), BAS2 = hx('#45434a'), ASH = hx('#8f867f');
   /* Basalt shrank into pillars with six sides as it cooled. rad: how many stand around the middle one. Where a side stands against the next
      pillar it is plain and dark: one only sees it through the joints. low: no worn edges, for far away */
   function basalt(seed, rad, hmin, hmax, low) {
-    const r = M.rng(seed), b = new MB(), q = .62, at = new Map(), key = (i, j) => i * 100 + j, side = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
+    const DOWN = -.9 * rad, r = M.rng(seed), b = new MB(), q = .62, at = new Map(), key = (i, j) => i * 100 + j, side = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
     for (let i = -rad; i <= rad; i++) for (let j = -rad; j <= rad; j++) { const x = q * 1.732 * (i + j / 2), z = q * 1.5 * j, d = hyp(x, z); if (d > rad * q * 1.62) continue; at.set(key(i, j), { i, j, x, z, h: M.lerp(hmax, hmin, Math.pow(d / (rad * q * 1.62), 1.3)) * (.72 + r() * .5), t: .82 + r() * .36, c: r(), tx: (r() - .5) * .13, tz: (r() - .5) * .13, s: .975 + r() * .022 }); }
     for (const p of at.values()) {
       const R = q * p.s, w = low ? 0 : .06, e = low ? 0 : .055, col = shade(mix(BAS2, BAS, p.c), p.t), top = shade(mix(BAS, ASH, .35 + p.c * .5), p.t), y = (x, z) => p.h + p.tx * (x - p.x) + p.tz * (z - p.z), C = Array.from({ length: 6 }, (_, k) => { const a = k / 6 * TAU + Math.PI / 6; return [p.x + Math.cos(a) * R, p.z + Math.sin(a) * R]; }), cap = [];
       for (let k = 0; k < 6; k++) {
-        const a = C[k], c = C[(k + 1) % 6], m = [(a[0] + c[0]) / 2 - p.x, (a[1] + c[1]) / 2 - p.z], l = hyp(m[0], m[1]), N = [m[0] / l, m[1] / l], P = t => [M.lerp(a[0], c[0], t), M.lerp(a[1], c[1], t)], A = P(w / .62), B = P(1 - w / .62), g = side.reduce((g, d) => { const o = at.get(key(p.i + d[0], p.j + d[1])); return o && (o.x - p.x) * N[0] + (o.z - p.z) * N[1] > q * 1.6 ? o : g; }, null), foot = g ? Math.min(g.h - .12, p.h) : -.6;
+        const a = C[k], c = C[(k + 1) % 6], m = [(a[0] + c[0]) / 2 - p.x, (a[1] + c[1]) / 2 - p.z], l = hyp(m[0], m[1]), N = [m[0] / l, m[1] / l], P = t => [M.lerp(a[0], c[0], t), M.lerp(a[1], c[1], t)], A = P(w / .62), B = P(1 - w / .62), g = side.reduce((g, d) => { const o = at.get(key(p.i + d[0], p.j + d[1])); return o && (o.x - p.x) * N[0] + (o.z - p.z) * N[1] > q * 1.6 ? o : g; }, null), foot = g ? Math.min(g.h - .12, p.h) : DOWN;
         const mk = (v, yy, c, n) => { const i = b.v(v[0], yy, v[1], c); b.n[i * 3] = n[0]; b.n[i * 3 + 1] = n[1]; b.n[i * 3 + 2] = n[2]; return i; }, sn = [N[0], 0, N[1]], dark = shade(col, g ? .62 : .7), va = [mk(A, foot, dark, sn), mk(A, y(...A) - e, col, sn), mk(B, y(...B) - e, col, sn), mk(B, foot, dark, sn)];
         if (foot < p.h - .1) { b.t(va[0], va[1], va[2]); b.t(va[0], va[2], va[3]); }
-        if (g) { const h = [mk(a, -.6, shade(col, .3), sn), mk(a, foot, shade(col, .45), sn), mk(c, foot, shade(col, .45), sn), mk(c, -.6, shade(col, .3), sn)]; b.t(h[0], h[1], h[2]); b.t(h[0], h[2], h[3]); }
+        if (g) { const h = [mk(a, DOWN, shade(col, .3), sn), mk(a, foot, shade(col, .45), sn), mk(c, foot, shade(col, .45), sn), mk(c, DOWN, shade(col, .3), sn)]; b.t(h[0], h[1], h[2]); b.t(h[0], h[2], h[3]); }
         const I = v => [p.x + (v[0] - p.x) * (1 - e / .54), p.z + (v[1] - p.z) * (1 - e / .54)], tn = [-p.tx, 1, -p.tz], ia = I(A), ib = I(B), ta = mk(ia, y(...ia), top, tn), tb = mk(ib, y(...ib), top, tn); cap.push({ va, ta, tb });
       }
       if (!low) for (let k = 0; k < 6; k++) { const a = cap[k], c = cap[(k + 1) % 6]; b.t(a.va[1], a.ta, a.tb); b.t(a.va[1], a.tb, a.va[2]); /* the worn corner between two sides */ b.t(a.va[3], a.va[2], c.va[1]); b.t(a.va[3], c.va[1], c.va[0]); b.t(a.va[2], a.tb, c.ta); b.t(a.va[2], c.ta, c.va[1]); }
@@ -180,12 +208,12 @@
     return b.firm().done();
   }
   const column = [3, .36, .95, .28], ash = '#7d736d', worn = [0, 0, .5, .45];
-  set('basalt', [[701, 2, .7, 3.4], [704, 2, .5, 2.6], [706, 2, .9, 4.2]], (seed, n, a, c) => K.entry([basalt(seed, n, a, c), basalt(seed, n, a, c, 1)], column, ash, worn, { near: 60 }));
-  set('basaltTall', [[709, 3, 3.5, 9.5], [712, 3, 2.6, 10.5]], (seed, n, a, c) => K.entry([basalt(seed, n, a, c), basalt(seed, n, a, c, 1)], column, ash, worn, { near: 78 }));
+  set('basalt', [[701, 2, .7, 3.4], [704, 2, .5, 2.6], [706, 2, .9, 4.2]], (seed, n, a, c) => K.entry([basalt(seed, n, a, c), basalt(seed, n, a, c, 1)], column, ash, worn, { near: 60, hem: 0 }));
+  set('basaltTall', [[709, 3, 3.5, 9.5], [712, 3, 2.6, 10.5]], (seed, n, a, c) => K.entry([basalt(seed, n, a, c), basalt(seed, n, a, c, 1)], column, ash, worn, { near: 78, hem: 0 }));
   /* lumps of lava that are still hot inside: the glow comes through the cracks (a minus sign in wear) */
   const HOT = { a: '#5a5254', b: '#383436' };
-  set('cinder', [[727, SETS[0]], [730, SETS[1]], [733, SETS[2]]], (seed, k) => K.entry(few(seed, k, Object.assign({ rough: .16, wave: 2, soft: .05, deep: .4, cell: .16 }, HOT)), [1, .5, 1.3, .1], ash, [0, -1, 0, .2], { near: 42, far: 185 }));
-  set('cinderBig', [[736, [1, 1.1, 1, 1, 1]], [739, [.9, 1.3, 1.05, -1, 1]]], (seed, k) => K.entry(lone(seed, k, Object.assign({ rough: .26, wave: 1.1, soft: .06, deep: .42 }, HOT)), [1, .36, 1.35, .1], ash, [0, -1, 0, .2], { near: 70 }));
+  set('cinder', [[727, SETS[0]], [730, SETS[1]], [733, SETS[2]]], (seed, k) => K.entry(few(seed, k, Object.assign({ rough: .16, wave: 2, soft: .05, deep: .4, cell: .16 }, HOT)), [1, .5, 1.3, .1], ash, [0, -1, 0, .2], { near: 42, far: 185 }), 1);
+  set('cinderBig', [[736, [1, 1.1, 1, 1, 1]], [739, [.9, 1.3, 1.05, -1, 1]]], (seed, k) => K.entry(lone(seed, k, Object.assign({ rough: .26, wave: 1.1, soft: .06, deep: .42 }, HOT)), [1, .36, 1.35, .1], ash, [0, -1, 0, .2], { near: 70 }), 1);
   /* ---------------- hewn stone ---------------- */
   /* One block with worn edges: its faces are flat, its edges and corners bend the light from one face to the next. c: its middle, s: its size, o.taper: narrower on top,
      o.open: faces nobody can see (x X y Y z Z), o.tall: how much taller it will be drawn than it is here, o.joint: sides that stand close to the next block, where it is dark. It sits a little askew and no two have the same corners. low: a plain box for far away, cut from the same random numbers */
@@ -311,13 +339,13 @@
   /* ---------------- ice, cut the same way. Blue where one looks deep into it, white where the sun has been at it ---------------- */
   const ICE = hx('#e6f4fb'), ICE2 = hx('#7db8da'), ICE3 = hx('#3a7cae'), ice = (p, n, open, edge, base, t) => mix(mix(ICE2, ICE3, M.sat(.5 - n[1] * .5 - edge * .5 + .5 * n3(p[0] * 1.1, p[1] * .8, p[2] * 1.1))), ICE, M.sat(sm(.0, .8, n[1] + .35 * n3(p[0] * .7, p[1] * .5, p[2] * .7)) + M.clamp(edge, 0, .5) + (t - 1) * 1.5)).map(v => v * (.72 + .28 * open));
   const frozen = { mat: [.35, .55, .2, .3] }, ICY = [1, .24, .75, 0], calm = [0, 0, 0, .1];
-  set('serac', [[601, [1.25, 2.5, 1.05, 1]], [604, [1.1, 2.9, 1.2, -1]]], (seed, k) => K.entry(rock(seed, { a: '#ffffff', b: '#ffffff', paint: ice, cell: .28, n: 15, deep: .46, soft: .05, rough: .12, wave: .8, foot: -.1, parts: [[0, 0, k[0], k[1], k[2], .22], [1 * k[3], .5, .62, 1.35, .6, .22, 12], [-.85 * k[3], -.5, .55, .85, .5, .22, 11]] }), ICY, '#ffffff', calm, Object.assign({ near: 74 }, frozen)));
-  set('icelump', [[607, SETS[0]], [610, SETS[1]]], (seed, k) => K.entry(few(seed, k.map((v, i) => i < 3 ? v * .84 : v), { a: '#ffffff', b: '#ffffff', paint: ice, soft: .05, deep: .4 }), ICY, '#ffffff', calm, Object.assign({ near: 42, far: 170 }, frozen)));
-  set('berg', [[613, [1, 1, 1, 1]], [616, [.9, 1.3, 1.1, -1]]], (seed, k) => K.entry(rock(seed, { a: '#ffffff', b: '#ffffff', paint: ice, cell: .36, n: 16, deep: .42, soft: .06, rough: .2, wave: .5, parts: [[0, 0, 3.1 * k[0], 1.95 * k[1], 2.4 * k[2], .22], [2.3 * k[3], 1, 1.3, 1.2, 1.2, .2, 12]] }), ICY, '#ffffff', calm, Object.assign({ near: 84 }, frozen)));
+  set('serac', [[601, [1.25, 2.5, 1.05, 1]], [604, [1.1, 2.9, 1.2, -1]]], (seed, k) => K.entry(rock(seed, { a: '#ffffff', b: '#ffffff', paint: ice, cell: .28, n: 15, deep: .46, soft: .05, rough: .12, wave: .8, foot: -.1, parts: [[0, 0, k[0], k[1], k[2], .22], [1 * k[3], .5, .62, 1.35, .6, .22, 12], [-.85 * k[3], -.5, .55, .85, .5, .22, 11]] }), ICY, '#ffffff', calm, Object.assign({ near: 74 }, frozen)), 1);
+  set('icelump', [[607, SETS[0]], [610, SETS[1]]], (seed, k) => K.entry(few(seed, k.map((v, i) => i < 3 ? v * .84 : v), { a: '#ffffff', b: '#ffffff', paint: ice, soft: .05, deep: .4 }), ICY, '#ffffff', calm, Object.assign({ near: 42, far: 170 }, frozen)), 1);
+  set('berg', [[613, [1, 1, 1, 1]], [616, [.9, 1.3, 1.1, -1]]], (seed, k) => K.entry(rock(seed, { a: '#ffffff', b: '#ffffff', paint: ice, cell: .36, n: 16, deep: .42, soft: .06, rough: .2, wave: .5, parts: [[0, 0, 3.1 * k[0], 1.95 * k[1], 2.4 * k[2], .22], [2.3 * k[3], 1, 1.3, 1.2, 1.2, .2, 12]] }), ICY, '#ffffff', calm, Object.assign({ near: 84 }, frozen)), 1);
   /* an arch the wind has cut through the end of the glacier */
-  VEG.icearch = () => {
+  set('icearch', [[617]], () => {
     const W = 7.4, H = 9.5, N = 20, C = []; for (let k = 0; k <= N; k++) { const a = Math.PI * k / N; C.push([-Math.cos(a) * W, Math.pow(Math.sin(a), .72) * H - .6, 1.7 + 1.5 * Math.pow(Math.abs(Math.cos(a)), 3) + 1.1 * Math.pow(Math.sin(a), 6)]); }
     const f = (x, y, z) => { let d = 1e9; for (let k = 0; k < N; k++) { const a = C[k], b = C[k + 1], ux = b[0] - a[0], uy = b[1] - a[1], t = M.clamp(((x - a[0]) * ux + (y - a[1]) * uy) / (ux * ux + uy * uy), 0, 1), e = hyp(x - a[0] - ux * t, y - a[1] - uy * t, z * .94) - a[2] - (b[2] - a[2]) * t; if (e < d) d = e; } if (d > 1.6 || d < -2) return d; const q = n3(x * .42, y * .3, z * .42), g = n3(x * .95 + 5, y * .5, z * .95); return d - .85 * q - .42 * Math.round(g * 2.2) / 2.2 - .16 * fbm3(x * .9, y * .9, z * .9, 2); };
-    return K.entry(mould(f, [-11.4, -1.6, -5], [11.4, 12.8, 5], .62, { cut: -1, reach: .5, slack: 1.7, col: (p, n, open, edge) => ice(p, n, open, edge * .6, 0, 1) }), [1, .2, .8, 0], '#ffffff', calm, Object.assign({ near: 110 }, frozen));
-  };
+    return K.entry(mould(f, [-11.4, -1.6, -5], [11.4, 12.8, 5], .62, { cut: -1, reach: .5, slack: 1.7, col: (p, n, open, edge) => ice(p, n, open, edge * .6, 0, 1) }), [1, .2, .8, 0], '#ffffff', calm, Object.assign({ near: 110, hem: 1.5 }, frozen));
+  });
 })(typeof window !== 'undefined' ? window : globalThis);
