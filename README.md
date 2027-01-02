@@ -39,6 +39,8 @@ The values in `firebase-config.js` identify your project and are meant to be pub
 
 Open **Party** and copy the invite link. Anyone who opens it lands in your party after they type a username. The leader picks the hunt, and friends can drop in while it is running. More hunters bring more animals.
 
+The first hunter in a party wears orange, the second lime, the third blue and the fourth pink. Each has a face and clothes of their own.
+
 One hunter's browser runs the animals for everybody. If that hunter leaves, another takes over and the hunt goes on.
 
 ## Usernames have no password
@@ -137,6 +139,8 @@ Almost every number is in `js/data.js`: weapons and their tour (`tour: 0` is the
 | `js/beasts.js` | The animals of tours 5 to 8 |
 | `js/leaves.js` | Paints the leaves, needles and moss that the trees and bushes are covered with |
 | `js/rocks.js` | Shapes the rocks, ruins, statues and standing stones, and paints their grain and carvings |
+| `js/gear.js` | The tools that weapons and hunters are shaped with, and their scrolls and emblems |
+| `js/hunter.js` | The four hunters: faces, clothes and kit, and hands that close around each weapon |
 | `js/motion.js` | How animals walk, run and fall |
 | `js/gl.js`, `js/shaders.js`, `js/view.js` | Drawing |
 | `js/net.js`, `js/party.js` | Saving and playing together |

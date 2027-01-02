@@ -35,8 +35,9 @@
 
   /* ---------- pictures ---------- */
   const url = {}, jobs = [];
-  UI.pic = id => url[id] || (url[id] = HM.view.weaponPic(id, 190, 190).toDataURL());
-  UI.wide = id => url['w' + id] || (url['w' + id] = HM.view.weaponPic(id, 420, 200).toDataURL());
+  UI.pic = id => url[id] || (url[id] = HM.view.weaponPic(id, 264, 264).toDataURL());
+  /* the picture over its numbers: a long strip where the page is low, as on a phone held sideways */
+  UI.wide = id => { const low = innerHeight < 560 && innerWidth > innerHeight, k = (low ? 'l' : 'w') + id; return url[k] || (url[k] = HM.view.weaponPic(id, low ? 980 : 756, low ? 236 : 360).toDataURL()); };
   UI.chestPic = id => url['c' + id] || (url['c' + id] = HM.view.chestPic(id, 230, 212).toDataURL());
   UI.warm = () => { HM.WEAPONS.forEach(w => jobs.push(() => UI.pic(w.id))); HM.CHESTS.forEach(c => jobs.push(() => UI.chestPic(c.id))); };
   UI.idle = () => { const j = jobs.shift(); if (j) j(); };

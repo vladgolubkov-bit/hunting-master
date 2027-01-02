@@ -67,7 +67,7 @@
       h.pose(a);
       const look = F.looks[a.kind.id], o = a.obj || (a.obj = { mesh: mesh('a_' + a.kind.id, a.m), b: a.P.b, nb: a.m.n, r: a.m.R * a.m.s + .4, tint: [1, 1, 1, 0], glow: look && look.glow });
       o.x = a.x; o.y = a.y + a.m.top * a.m.s * .5; o.z = a.z; o.tint[3] = (a.flinch || 0) * .22; o.noCast = d2 > 14000; out.push(o);
-      if (a.pins && d2 < 3600) for (const p of a.pins) { m4.mul(tmp, a.P.w.subarray(p.bone * 16, p.bone * 16 + 16), p.m); m4.mul(t2, tmp, SHIFT); out.push(rigid('s_' + p.shaft, A.shaft(p.shaft), t2, a.x, a.y + 1, a.z, 2, { glow: p.shaft === 'storm' ? STORM : null })); }
+      if (a.pins && d2 < 3600) for (const p of a.pins) { m4.mul(tmp, a.P.w.subarray(p.bone * 16, p.bone * 16 + 16), p.m); m4.mul(t2, tmp, SHIFT); out.push(rigid('s_' + p.shaft, A.shaft(p.shaft), t2, a.x, a.y + 1, a.z, 2, { glow: GLOWS[p.shaft] })); }
     }
   }
   const SHIFT = m4.trs(m4.id(), 0, 0, -.12, 0, 0, 0, 1), STORM = [.5, 1.7, 2.4, 1];
@@ -75,44 +75,61 @@
   /* other hunters: s = {x,y,z,yaw,pitch,ph,v,c,aim,draw,w,color,sit} */
   const HP = {}, add3 = (o, a, k) => [o[0] + a[0] * k, o[1] + a[1] * k, o[2] + a[2] * k], mix3 = (a, b, k) => [M.lerp(a[0], b[0], k), M.lerp(a[1], b[1], k), M.lerp(a[2], b[2], k)], off3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   function hunterObjs(id, s, out, dt) {
-    const m = F.model('hunter'), H = HP[id] || (HP[id] = { P: F.newPose(m), g: LN(s.color).concat([0]), wp: {}, c: s.color, pull: 0, rest: 0, shot: -9 }); if (H.c !== s.color) { H.c = s.color; H.g = LN(s.color).concat([0]); }
+    const U = HM.hunters, m = F.BODY, ix = Math.max(0, HM.PLAYER_COLORS.indexOf(s.color)), look = U.LOOKS[ix], H = HP[id] || (HP[id] = { P: F.newPose(m), g: LN(s.color).concat([0]), wp: {}, c: s.color, pull: 0, rest: 0, shot: -9, hb: [], near: true }); if (H.c !== s.color) { H.c = s.color; H.g = LN(s.color).concat([0]); }
     const W = HM.W[s.w] || HM.W.longbow, wm = A.model(W.model), gun = !wm.bow, aim = s.sit ? 0 : M.smooth(0, 1, s.aim || 0), pitch = s.pitch || 0;
     /* the string hand stays on the string while the bow is up, lets go with the arrow, drops and comes back with the next one */
     if (wm.bow) { const d = s.draw || 0; if (H.on === undefined) { H.on = aim; H.at = d; } if (d > .03) { H.rest = 0; H.pull = d; } else { if (H.pull > .25) { H.rest = .8; H.shot = V.t; } H.pull = 0; } H.rest = Math.max(0, H.rest - dt); H.on = M.damp(H.on, H.rest > .66 ? 1 : H.rest > 0 ? 0 : aim, H.rest > 0 ? 6 : d > .03 ? 20 : V.t - H.shot < 2.5 ? 6 : 16, dt); H.at = d > .03 ? d : H.rest > 0 ? H.at : M.damp(H.at, 0, 8, dt); }
     F.poseHunter(m, { x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch, ph: s.ph || 0, v: s.v || 0, crouch: s.c || 0, aim, draw: H.at, turn: wm.bow ? M.clamp(.72 + (wm.pull - wm.nz - .57) * 3.4, .72, 1.12) : 0, gun, t: V.t, sit: s.sit || 0, look: s.look }, H.P);
-    out.push({ mesh: mesh('hunter', m), b: H.P.b, nb: m.n, x: s.x, y: s.y + .9, z: s.z, r: 1.3, glow: H.g });
-    if (s.sit && !s.show) return;
-    const P = H.wp[W.id] || (H.wp[W.id] = A.newPose(wm)), pose = H.P, cp = Math.cos(pitch), D = [Math.sin(s.yaw) * cp, Math.sin(pitch), Math.cos(s.yaw) * cp], L = [Math.cos(s.yaw), 0, -Math.sin(s.yaw)], U = [D[1] * L[2], D[2] * L[0] - D[0] * L[2], -D[1] * L[0]];
-    const way = (l, u, d) => [L[0] * l + U[0] * u + D[0] * d, L[1] * l + U[1] * u + D[1] * d, L[2] * l + U[2] * u + D[2] * d], SL = [pose.w[60], pose.w[61], pose.w[62]], SR = [pose.w[92], pose.w[93], pose.w[94]], in3 = (x, y, z) => m4.pt([0, 0, 0], tmp, x, y, z), dir3 = (x, y, z) => [tmp[0] * x + tmp[4] * y + tmp[8] * z, tmp[1] * x + tmp[5] * y + tmp[9] * z, tmp[2] * x + tmp[6] * y + tmp[10] * z];
+    /* the clothes: all of them from close by, a lighter copy further off */
+    const far = V.cam ? Math.hypot(s.x - V.cam.x, s.y - V.cam.y, s.z - V.cam.z) * Math.min(1, V.cam.fov || 1) : 0; if (far > 15) H.near = false; else if (far < 13) H.near = true; const lite = U.body(look, false), B = H.near && R.tier !== 'low' && U.body(look, true) || lite, x0 = s.x, z0 = s.z;
+    if (B) out.push({ mesh: mesh(B.key, B), b: H.P.b, nb: m.n, x: s.x, y: s.y + .9, z: s.z, r: 1.3, glow: H.g });
+    const pose = H.P, wrist = side => F.wrist(pose, side), hand = (side, palm, p) => { if (!B) return; const h = U.hand(side, look, H.near ? 2 : 0), k = side > 0 ? 0 : 1, e = (side > 0 ? 4 : 6) * 16 + 12; out.push({ mesh: mesh(h.key, h), b: U.pose(palm, p, side, [pose.w[e], pose.w[e + 1], pose.w[e + 2]], H.hb[k] || (H.hb[k] = new Float32Array(h.n * 12))), nb: h.n, x: x0, y: palm[13], z: z0, r: .5, glow: H.g }); }, idle = side => hand(side, U.hang(palm, pose, side, s.sit, s.yaw), U.LOOSE);
+    if (s.sit && !s.show) { idle(1); idle(-1); return; }
+    const P = H.wp[W.id] || (H.wp[W.id] = A.newPose(wm)), h = U.holds(wm), cp = Math.cos(pitch), D = [Math.sin(s.yaw) * cp, Math.sin(pitch), Math.cos(s.yaw) * cp], L = [Math.cos(s.yaw), 0, -Math.sin(s.yaw)], UP = [D[1] * L[2], D[2] * L[0] - D[0] * L[2], -D[1] * L[0]];
+    const way = (l, u, d) => [L[0] * l + UP[0] * u + D[0] * d, L[1] * l + UP[1] * u + D[1] * d, L[2] * l + UP[2] * u + D[2] * d], SL = [pose.w[60], pose.w[61], pose.w[62]], SR = [pose.w[92], pose.w[93], pose.w[94]], thumb = q => [q[0], q[1], q[2]], at = q => [q[12], q[13], q[14]];
     /* puts the weapon at p, turned between how it is carried and how it is aimed */
     const hold = (p, yaw, pt, roll, cant) => { const y = s.yaw + yaw * (1 - aim), t = M.lerp(pt, pitch, aim), c = Math.cos(t); m4.basis(tmp, p[0], p[1], p[2], Math.sin(y) * c, Math.sin(t), Math.cos(y) * c, M.lerp(roll, cant, aim), 1); };
+    /* a hand goes where the weapon is held, its arm follows; when the arm is too short the hand stays at the end of its sleeve */
+    const grip = (side, q, out3, k) => { F.reach(pose, side, at(q), out3, thumb(q), k); const w = wrist(side); q[12] = w[0]; q[13] = w[1]; q[14] = w[2]; return q; };
+    if (wm.bow && B) { const q = U.quiver(look, W.shaft); out.push({ mesh: mesh(q.key, q), b: pose.b.slice(12, 24), nb: 1, x: x0, y: s.y + 1.3, z: z0, r: .6, glow: GLOWS[W.shaft] || H.g }); }
     if (wm.bow) {
       /* at full draw the nock comes to the corner of the jaw, or as far past it as the bow arm is short; the arm pushes out as the string comes back */
-      const palm = [.008, -.012, -.022]; let G = add3(F.toWorld(pose, 2, [-.07, .034, .085]), D, wm.pull - wm.nz + (wm.compound ? .025 : 0) - .1 * (1 - H.at)); const v = off3(add3(add3(G, U, palm[1]), D, palm[2]), SL), y = dot3(v, D), over = y - Math.sqrt(Math.max(0, y * y - dot3(v, v) + F.REACH * F.REACH)); if (over > 0) G = add3(G, D, -over);
-      hold(mix3(F.palm(m, pose, 1), G, aim), .1, M.lerp(-.55, -1.15, s.c || 0), .25, wm.compound ? 0 : .1);
-      F.reach(m, pose, 1, in3(palm[0] * aim, palm[1] * aim, palm[2] * aim), way(.55, -.8, 0), dir3(0, 1, 0), 1, aim);
-      F.reach(m, pose, -1, in3(-.022, .006, wm.nz - wm.pull * H.at - .03), way(-.8, M.lerp(-.5, .3, H.at), M.lerp(0, -.55, H.at)), dir3(0, 1, 0), H.on);
+      const T = h.L.H.T, wl = [-T[0], T[1], T[2]]; let G = add3(F.toWorld(pose, 2, [-.07, .034, .085]), D, wm.pull - wm.nz + (wm.compound ? .025 : 0) - .1 * (1 - H.at)); const v = off3(add3(add3(add3(G, L, wl[0]), UP, wl[1]), D, wl[2]), SL), y = dot3(v, D), over = y - Math.sqrt(Math.max(0, y * y - dot3(v, v) + F.SPAN * F.SPAN)); if (over > 0) G = add3(G, D, -over);
+      hold(mix3(F.toWorld(pose, 1, [.17, -.13, .29]), G, aim), .1, M.lerp(-.3, -.8, s.c || 0), .5, wm.compound ? 0 : .1);
+      hand(1, grip(1, U.palmAt(palm, tmp, h.L.H, 1), way(.55, -.8, 0), 1), h.L.p);
+      if (H.on > .02) {
+        /* aimed high the jaw comes down to the shoulder, where an arm can't fold any further: the string then stays that much further forward */
+        const S = h.S, R = S.H.R, string = d => { const N = [0, wm.nockY, wm.nz - wm.pull * d]; return U.palmAt(palm2, tmp, { R, T: [0, 1, 2].map(i => N[i] - R[0][i] * S.at[0] - R[1][i] * S.at[1] - R[2][i] * S.at[2]) }, -1); }; let q = string(H.at); { const v = off3(at(q), SR), y = dot3(v, D), r = .0115 - dot3(v, v) + y * y; if (dot3(v, v) < .0115) { const t = Math.sqrt(Math.max(0, r)) - y; H.at = Math.max(0, H.at - t / wm.pull); q = string(H.at); } }
+        const free = V.t - H.shot < .9 ? 1 - M.smooth(.35, .9, V.t - H.shot) : 0; grip(-1, q, way(-.8, M.lerp(-.5, .3, H.at), M.lerp(0, -.55, H.at)), H.on); if (H.on < .98) { U.hang(palm, pose, -1, 0, 0); for (let i = 0; i < 12; i++) q[i] = M.lerp(palm[i], q[i], H.on); straight(q); } hand(-1, q, U.blend(U.LOOSE, U.blend(S.p, S.free, free), H.on)); } else idle(-1);
     } else {
       /* butt in the shoulder and sights at the eye; or carried across the body. The left hand goes as far along as the arm allows */
-      const eye = F.toWorld(pose, 2, [-.033, .125, .098]), G = add3(add3(eye, D, dot3(off3(SR, eye), D) + .09 + (wm.cross ? .36 : .42)), U, -wm.eye[1]), k = aim;
+      const eye = F.toWorld(pose, 2, [-.033, .128, .098]), G = add3(add3(eye, D, dot3(off3(SR, eye), D) + .09 + (wm.cross ? .36 : .42)), UP, -wm.eye[1]), k = aim;
       hold(mix3(F.toWorld(pose, 1, [-.15, -.12, .23]), G, k), .95, .35, .25, 0);
-      let z = wm.cross ? .22 : wm.pump ? .39 : .3, p; do { p = in3(.012, wm.pump ? -.014 : -.012, z); z -= .015; } while (z > .1 && Math.hypot(p[0] - SL[0], p[1] - SL[1], p[2] - SL[2]) > F.REACH);
-      F.reach(m, pose, -1, in3(-.014, -.05, -.07), way(-.8, M.lerp(-.5, -.45, k), M.lerp(-.5, -.1, k)), dir3(0, .84, .54), 1); F.reach(m, pose, 1, p, way(M.lerp(.7, .3, k), -.9, 0), dir3(.9, .2, .3), 1);
-      H.muz = in3(wm.muz[0], wm.muz[1], wm.muz[2]); H.seen = V.t;
+      let back = 0, q; do { U.palmAt(palm, tmp, { R: h.L.H.R, T: [h.L.H.T[0], h.L.H.T[1], h.L.H.T[2] - back] }, 1); q = off3(at(palm), SL); back += .015; } while (back < .2 && Math.hypot(...q) > F.SPAN);
+      hand(1, grip(1, palm, way(M.lerp(.7, .3, k), -.9, 0), 1), h.L.p); hand(-1, grip(-1, U.palmAt(palm, tmp, h.R.H, -1), way(-.8, M.lerp(-.5, -.45, k), M.lerp(-.5, -.1, k)), 1), aim > .6 ? h.R.p : h.R.safe);
+      H.muz = m4.pt([0, 0, 0], tmp, wm.muz[0], wm.muz[1], wm.muz[2]); H.seen = V.t;
     }
-    A.pose(wm, { draw: s.draw || 0, loaded: true }, tmp, P);
+    const drawn = wm.bow && s.draw > 0 ? Math.min(s.draw, H.at) : s.draw || 0; A.pose(wm, { draw: drawn, loaded: true }, tmp, P);
     const x = tmp[12], y = tmp[13], z = tmp[14]; out.push({ mesh: mesh('w_' + W.id, wm), b: P.b, nb: wm.n, x, y, z, r: 1.2, glow: wm.glow });
-    if (wm.bow && (s.draw > .05 || aim > .6 && H.on > .8 && !H.rest)) { m4.mul(t2, tmp, m4.trs(t3, -.014, .012, wm.nz - wm.pull * (s.draw || 0), 0, 0, 0, 1)); out.push(rigid('s_' + W.shaft, A.shaft(W.shaft), t2, x, y, z, 1.2)); }
+    if (wm.bow && (s.draw > .05 || aim > .6 && H.on > .8 && !H.rest)) out.push(rigid('s_' + W.shaft, A.shaft(W.shaft), onString(wm, tmp, wm.nz - wm.pull * drawn), x, y, z, 1.2, { glow: GLOWS[W.shaft] }));
   }
+  /* makes three axes that were mixed from two others stand square again */
+  const straight = q => { const z = [q[8], q[9], q[10]], lz = Math.hypot(...z) || 1; for (let i = 0; i < 3; i++) z[i] /= lz; const x = [q[0], q[1], q[2]], d = x[0] * z[0] + x[1] * z[1] + x[2] * z[2]; for (let i = 0; i < 3; i++) x[i] -= z[i] * d; const lx = Math.hypot(...x) || 1, s = q[0] * (q[5] * q[10] - q[6] * q[9]) - q[4] * (q[1] * q[10] - q[2] * q[9]) + q[8] * (q[1] * q[6] - q[2] * q[5]) < 0 ? -1 : 1; for (let i = 0; i < 3; i++) { x[i] /= lx; q[i] = x[i]; q[8 + i] = z[i]; } q[4] = (z[1] * x[2] - z[2] * x[1]) * s; q[5] = (z[2] * x[0] - z[0] * x[2]) * s; q[6] = (z[0] * x[1] - z[1] * x[0]) * s; return q; };
+  /* an arrow with its nock on the string and its shaft on the rest. zs: where the string is */
+  const onString = (m, base, zs) => { const r = m.arrow, dy = r[1] - m.nockY, l = Math.hypot(r[0], dy, zs); return m4.mul(t2, base, m4.basis(t3, 0, m.nockY, zs, r[0] / l, dy / l, -zs / l, 0, 1)); };
 
   /* ---------------- first-person weapon ---------------- */
-  const vmP = {}, lag = [0, 0], last = [0, 0];
+  /* the paths of arrows that shine */
+  const TRAIL = { storm: [.5, 1.9, 2.6], frostbolt: [.6, 2, 2.6], ember: [2.8, 1.1, .3], nightbolt: [1.7, .9, 2.7] };
+  const vmP = {}, lag = [0, 0], last = [0, 0], palm = m4.id(), palm2 = m4.id(), rows = [], GLOWS = { storm: STORM, frostbolt: STORM, ember: [2.6, .9, .15, .8], nightbolt: [1.4, .5, 2.4, .5], carbon: [2.4, .8, .1, .4] };
   let bob = 0;
   const POSE = {      /* left, up, forward, yaw, pitch, roll: carried, then aimed */
     bow: [[-.2, -.23, .56, .1, -.05, .42], [-.062, -.1, .5, .012, 0, .2]],
     compound: [[-.19, -.2, .52, .1, -.03, .3], [-.052, -.112, .46, .0, 0, .04]],
-    gun: [[-.135, -.165, .27, .035, .0, .02], null], cross: [[-.13, -.175, .26, .04, 0, .02], null]
+    gun: [[-.165, -.2, .4, .055, .012, .02], null], cross: [[-.15, -.205, .37, .05, .01, .02], null]
   };
+  /* while it is loaded a weapon comes up and leans over, so that one sees what the hands do: left, up, muzzle up, roll */
+  const TILT = { cross: [.03, .035, .03, .12], hinge: [.05, .03, .12, .12], box: [.05, .075, .2, .34], top: [.045, .05, .05, .16], lever: [.04, .07, .16, -.5], pump: [.05, .09, .2, .5] };
   /* the kick comes first, then the hand works the action */
   const work = g => g.act > 0 ? M.sat((.8 - g.act) / .8) : 0;
   function weaponObjs(h, dt, out) {
@@ -121,27 +138,30 @@
     const P = vmP[W.id] || (vmP[W.id] = A.newPose(m)), a = M.smooth(0, 1, p.ads), idle = POSE[kind][0], aim = POSE[kind][1] || [0, -m.eye[1], -m.eye[2] + (W.scope ? .05 : m.cross ? .1 : .17), 0, 0, 0];
     const dy = M.wrap(p.yaw - last[0]), dp = p.pitch - last[1]; last[0] = p.yaw; last[1] = p.pitch; lag[0] = M.clamp(M.damp(lag[0], 0, 9, dt) + dy * .5, -.12, .12); lag[1] = M.clamp(M.damp(lag[1], 0, 9, dt) + dp * .4, -.1, .1);
     bob = M.damp(bob, Math.min(1, p.v / 3.3), 8, dt); const b = bob * (1 - a * .85), sx = Math.sin(p.ph * TAU) * .013 * b, sy = -Math.abs(Math.cos(p.ph * TAU)) * .013 * b + Math.sin(V.t * 1.4) * .0025 * (1 - a), run = M.sat((p.v - 4) / 1.5) * (1 - a);
-    const sw = p.swapT > 0 ? Math.sin(Math.min(1, p.swapT / .45) * Math.PI / 2) : 0, re = g.re > 0 ? Math.sin(M.sat(1 - g.re / (W.reload * HM.rules.quick(W, g.lv))) * Math.PI) : 0;
+    const sw = p.swapT > 0 ? Math.sin(Math.min(1, p.swapT / .45) * Math.PI / 2) : 0, lu = g.re > 0 ? M.sat(1 - g.re / (W.reload * HM.rules.quick(W, g.lv))) : 0, re = M.smooth(0, .14, lu) * (1 - M.smooth(.86, 1, lu)), tl = TILT[m.cross ? 'cross' : m.hinge ? 'hinge' : m.lever ? 'lever' : m.pump ? 'pump' : m.box ? 'box' : 'top'];
     const k = i => M.lerp(idle[i], aim[i], a), narrow = V.portrait ? .55 : 1;
-    let l = M.lerp(idle[0] * narrow, aim[0] * (V.portrait ? 1.35 : 1), a) + sx - lag[0] * .22, u = k(1) + sy - lag[1] * .2 - sw * .45 - re * .07 - run * .05 - p.c * .012 * (1 - a) + (m.bow ? 0 : p.push * .018), f = k(2) - p.push * (m.bow ? 0 : .115);
-    const yw = k(3) - lag[0] * .5 + run * .5, pt = k(4) - lag[1] * .4 - sw * .7 - run * .35 + (m.bow ? 0 : re * -.32) + (m.bow ? 0 : p.rise + p.push * .09), rl = k(5) + (m.bow ? 0 : re * .35) + run * .25;
+    let l = M.lerp(idle[0] * narrow, aim[0] * (V.portrait ? 1.35 : 1), a) + sx - lag[0] * .22 + re * tl[0] * narrow, u = k(1) + sy - lag[1] * .2 - sw * .45 + re * tl[1] - run * .05 - p.c * .012 * (1 - a) + (m.bow ? 0 : p.push * .018), f = k(2) - p.push * (m.bow ? 0 : .115);
+    const yw = k(3) - lag[0] * .5 + run * .5, pt = k(4) - lag[1] * .4 - sw * .7 - run * .35 + (m.bow ? 0 : re * tl[2] + p.rise + p.push * .09), rl = k(5) + re * tl[3] + run * .25;
     const D = h.aimDir(), cb = m4.basis(m4.id(), 0, 0, 0, D[0], D[1], D[2], 0, 1), E = eye, X = E[0] + cb[0] * l + cb[4] * u + cb[8] * f, Y = E[1] + cb[1] * l + cb[5] * u + cb[9] * f, Z = E[2] + cb[2] * l + cb[6] * u + cb[10] * f;
     cb[12] = X; cb[13] = Y; cb[14] = Z;
     const base = m4.mul(m4.id(), cb, m4.trs(t3, 0, 0, 0, -pt, yw, rl, 1));
-    const loaded = g.mag > 0 && !(g.re > 0), draw = p.draw * (V.portrait ? .8 : .86);
-    A.pose(m, { draw: draw, act: work(g), loaded, cock: m.cross ? (g.re > 0 ? M.sat((1 - g.re / (W.reload * HM.rules.quick(W, g.lv))) * 1.8 - .3) : g.mag > 0 ? 1 : 0) : 0, twang: p.twang * Math.sin(V.t * 95) }, base, P);
+    const loaded = g.mag > 0 && !(g.re > 0), draw = p.draw * (V.portrait ? .8 : .86), T = W.reload * HM.rules.quick(W, g.lv), did = work(g), busy = m.cross || m.pump || W.act === 'hinge' || !(g.act > 0) ? 0 : m.lever ? 1 : M.smooth(.95, .82, g.act) * M.smooth(1, .93, did);
+    const U = HM.hunters, hands = m.bow ? null : U.work(m, W, { work: did, hold: busy, re: g.re > 0 ? M.sat(1 - g.re / T) : -1, aim: M.smooth(.35, .9, p.ads), shot: M.smooth(.25, .9, p.push) });
+    A.pose(m, { draw, act: hands ? hands.act : 0, open: hands && hands.open, box: hands && hands.box, gone: hands && hands.gone, loaded, cock: m.cross ? (g.re > 0 ? hands.cock : g.mag > 0 ? 1 : 0) : 0, twang: p.twang * Math.sin(V.t * 95) }, base, P);
     out.push({ mesh: mesh('w_' + W.id, m), b: P.b, nb: m.n, x: X, y: Y, z: Z, r: 9, glow: m.glow });
-    /* arrow or bolt */
-    const ex = { glow: STORM };
-    if (m.bow && g.ammo > 0 && g.cool <= W.reload * .35) { const q = g.cool > 0 ? g.cool / (W.reload * .35) : 0; m4.mul(t2, base, m4.trs(t3, -.013, .018 - q * .1, m.nz - m.pull * draw - q * .16, q * .5, 0, 0, 1)); out.push(rigid('s_' + W.shaft, A.shaft(W.shaft), t2, X, Y, Z, 9, ex)); }
-    if (m.cross && g.mag > 0) { m4.mul(t2, base, m4.trs(t3, 0, .069, .06, 0, 0, 0, 1)); out.push(rigid('s_' + W.shaft, A.shaft(W.shaft), t2, X, Y, Z, 9)); }
-    /* hands */
-    const hand = (side, x, y, z, rx, ry, rz) => { m4.mul(t2, base, m4.trs(t3, x, y, z, rx, ry, rz, 1)); out.push(rigid('hand' + side, A.hand(side), t2, X, Y, Z, 9)); };
-    if (m.bow) { hand(1, 0, -.012, .004, 0, .15, 0); const nz = m.nz - m.pull * draw; if (p.draw > .01) hand(-1, .004, -.006, nz + .012, .1, -.25, .15); else if (g.cool > 0) { const q = M.sat(g.cool / W.reload); hand(-1, -.05 - q * .1, -.05 - q * .22, m.nz - .05 - q * .1, .3, -.2, .3); } } else { 
-      /* the right hand leaves the grip to work the bolt, or stays in the lever and swings it */
-      const u = work(g), [turn, back] = A.stroke(m, u), hold = m.cross || m.pump || W.act === 'hinge' || !(g.act > 0) ? 0 : m.lever ? 1 : M.smooth(.95, .82, g.act) * M.smooth(1, .93, u), q = m.lever ? 0 : hold, bx = -.055 * Math.cos(turn) - .022 * Math.sin(turn), by = .055 * Math.sin(turn) - .022 * Math.cos(turn), s = m.lever ? turn : 0;
-      hand(-1, (bx - .01) * q, M.lerp(-.036, m.eye[1] - .052 + by, q) - Math.sin(s) * .062, M.lerp(-.055, -.032 - back, q) + (1 - Math.cos(s)) * .1, -.35 - s * .8, -.05 + q * .45, .05 - q * .5);
-      hand(1, -.004, m.cross ? -.004 : -.006, (m.cross ? .22 : m.pump ? .39 : .3) - (m.pump ? back : 0), -.35, .35, 1.15);
+    /* the arms come from two shoulders just out of sight */
+    const look = U.LOOKS[V.me || 0], pal = LN(HM.PLAYER_COLORS[V.me || 0]).concat([0]), from = (side, w) => { const S = [0, 1, 2].map(i => E[i] + cb[i] * side * .2 - cb[4 + i] * .25 - cb[8 + i] * .02), v = [w[0] - S[0], w[1] - S[1], w[2] - S[2]], d = Math.min(Math.hypot(...v), .565), l = Math.hypot(...v) || 1, n = v.map(x => x / l), x = (.0900 - .0729 + d * d) / (2 * d), y = Math.sqrt(Math.max(0, .09 - x * x)), o = [0, 1, 2].map(i => cb[i] * side * .55 - cb[4 + i] * .8 - cb[8 + i] * .1), k = o[0] * n[0] + o[1] * n[1] + o[2] * n[2], e = o.map((c, i) => c - n[i] * k), el = Math.hypot(...e) || 1; return [0, 1, 2].map(i => S[i] + n[i] * x + e[i] / el * y); };
+    const put = (side, h, B) => { const H = U.hand(side, look, R.tier === 'low' ? 3 : 1), K = side > 0 ? 0 : 1; U.palmAt(palm, B || base, h.H, side); out.push({ mesh: mesh(H.key, H), b: U.pose(palm, h.p, side, from(side, [palm[12], palm[13], palm[14]]), rows[K] || (rows[K] = new Float32Array(H.n * 12))), nb: H.n, x: X, y: Y, z: Z, r: 9, glow: pal }); };
+    const on = k => k ? m4.mul(m4.id(), P.w.subarray(k * 16, k * 16 + 16), m4.trs(t3, -m.pos[k][0], -m.pos[k][1], -m.pos[k][2], 0, 0, 0, 1)) : base, arrow = (k, M4) => out.push(rigid('s_' + k, A.shaft(k), M4, X, Y, Z, 9, { glow: GLOWS[k] }));
+    if (m.bow) {
+      /* an arrow lies on the string as long as there is one. The fingers let go of it, and fetch the next from the hip */
+      const H = U.holds(m), c = g.cool > 0 && T > 0 ? 1 - g.cool / T : 1, zs = m.nz - m.pull * draw, sh = V.string || (V.string = { z: zs, on: 0 }); if (p.draw > 0) sh.z = zs; put(1, H.L);
+      sh.on = M.damp(sh.on, p.draw > .01 || g.cool > 0 || p.ads > .12 && g.ammo > 0 ? 1 : 0, p.draw > .01 ? 26 : 10, dt); const back = c < 1 ? M.smooth(.1, .42, c) * (1 - M.smooth(.6, .97, c)) : 0, off = Math.max(back, 1 - sh.on), z = c < .42 ? sh.z - .05 * M.smooth(0, .1, c) : zs, free = c < 1 ? M.smooth(0, .05, c) * (1 - M.smooth(.42, .6, c)) : 0, S = H.S, R = S.H.R, N = [-.02 * off, m.nockY - .46 * off, z - .22 * off];
+      if (off < .97) put(-1, { H: { R, T: [0, 1, 2].map(k => N[k] - R[0][k] * S.at[0] - R[1][k] * S.at[1] - R[2][k] * S.at[2]) }, p: U.blend(S.p, S.free, free) });
+      if (g.ammo > 0 && (c >= .55 || c === 1)) { const e = c < 1 ? back : 0, a = [0, m.nockY - .46 * e, zs - .22 * e], r = m.arrow, dx = r[0] * (1 - e), dy = r[1] - a[1], dz = -a[2], l = Math.hypot(dx, dy, dz); m4.mul(t2, base, m4.basis(t3, a[0] - .02 * e, a[1], a[2], dx / l, dy / l, dz / l, 0, 1)); arrow(W.shaft, t2); }
+    } else {
+      put(-1, hands.R, on(hands.onR)); put(1, hands.L, on(hands.onL)); if (m.cross && g.mag > 0 && !(g.re > 0)) arrow(W.shaft, m4.mul(t2, base, m4.trs(t3, 0, .069, .06, 0, 0, 0, 1)));
+      for (const o of hands.items) { if (o.shaft) { arrow(o.shaft, m4.mul(t2, base, m4.trs(t3, o.at[0], o.at[1], o.at[2], 0, 0, 0, 1))); continue; } const t = o.tip; m4.mul(t2, base, m4.trs(t3, o.at[0] + o.k * .012, o.at[1] - .004 + .018 * Math.sin(t), o.at[2] - .018 * Math.cos(t), t, 0, 0, 1)); out.push(rigid('r_' + o.round, A.round(o.round), t2, X, Y, Z, 9)); }
     }
     V.muzzle = m.muz ? m4.pt([0, 0, 0], base, m.muz[0], m.muz[1], m.muz[2]) : [X, Y, Z];
   }
@@ -151,14 +171,14 @@
     for (const s of h.shots) {
       const v = Math.hypot(s.vx, s.vy, s.vz) || 1, dx = s.vx / v, dy = s.vy / v, dz = s.vz / v;
       let ox = 0, oy = 0, oz = 0; if (s.mine) { const k = Math.pow(M.sat(1 - s.dist / 11), 2); ox = (right[0] * .07 - up[0] * .09) * k; oy = (right[1] * .07 - up[1] * .09) * k; oz = (right[2] * .07 - up[2] * .09) * k; } else { const k = M.sat(1 - s.dist / 6); oy = -.2 * k; }
-      if (s.arrow) { const L = s.W.kind === 'bow' ? .74 : .42; m4.basis(tmp, s.x - dx * L + ox, s.y - dy * L + oy, s.z - dz * L + oz, dx, dy, dz, s.age * 18, 1.15); if (!s.mine || s.dist > .9) out.push(rigid('s_' + s.W.shaft, A.shaft(s.W.shaft), tmp, s.x, s.y, s.z, 1.5, { glow: s.W.shaft === 'storm' ? STORM : null })); }
+      if (s.arrow) { const L = s.W.kind === 'bow' ? .74 : .42; m4.basis(tmp, s.x - dx * L + ox, s.y - dy * L + oy, s.z - dz * L + oz, dx, dy, dz, s.age * 18, 1.15); if (!s.mine || s.dist > .9) out.push(rigid('s_' + s.W.shaft, A.shaft(s.W.shaft), tmp, s.x, s.y, s.z, 1.5, { glow: GLOWS[s.W.shaft] })); }
       trail(s.trail, s.W, s.mine, 1, [ox, oy, oz]);
     }
-    for (const a of h.stuck) { if (M.dist2(a.x, a.z, eye[0], eye[2]) > 4900) continue; const L = HM.W[a.wid].kind === 'bow' ? .74 : .42, b = L - .1, wob = V.t && h.t - a.t < .5 ? Math.sin((h.t - a.t) * 70) * .05 * (1 - (h.t - a.t) * 2) : 0; m4.basis(tmp, a.x - a.dir[0] * b, a.y - a.dir[1] * b, a.z - a.dir[2] * b, a.dir[0] + wob, a.dir[1] + wob, a.dir[2], 0, 1.1); out.push(rigid('s_' + a.shaft, A.shaft(a.shaft), tmp, a.x, a.y, a.z, 1.5, { glow: a.shaft === 'storm' ? STORM : null })); if (a.mine && !a.gone) { const g = .5 + .5 * Math.sin(V.t * 3); quad(a.x - a.dir[0] * L, a.y - a.dir[1] * L, a.z - a.dir[2] * L, .035, .035, .78, [2.4, 1.1, .3], .35 + .35 * g, 0, 1); } }
+    for (const a of h.stuck) { if (M.dist2(a.x, a.z, eye[0], eye[2]) > 4900) continue; const L = HM.W[a.wid].kind === 'bow' ? .74 : .42, b = L - .1, wob = V.t && h.t - a.t < .5 ? Math.sin((h.t - a.t) * 70) * .05 * (1 - (h.t - a.t) * 2) : 0; m4.basis(tmp, a.x - a.dir[0] * b, a.y - a.dir[1] * b, a.z - a.dir[2] * b, a.dir[0] + wob, a.dir[1] + wob, a.dir[2], 0, 1.1); out.push(rigid('s_' + a.shaft, A.shaft(a.shaft), tmp, a.x, a.y, a.z, 1.5, { glow: GLOWS[a.shaft] })); if (a.mine && !a.gone) { const g = .5 + .5 * Math.sin(V.t * 3); quad(a.x - a.dir[0] * L, a.y - a.dir[1] * L, a.z - a.dir[2] * L, .035, .035, .78, [2.4, 1.1, .3], .35 + .35 * g, 0, 1); } }
     for (let i = trails.length - 1; i >= 0; i--) { const q = trails[i], a = V.t - q.t; if (a > q.life) { trails.splice(i, 1); continue; } trail(q.pts, q.W, q.mine, 1 - a / q.life, [0, 0, 0]); }
   }
   function trail(p, W, mine, k, o) {
-    const n = p.length; if (n < 2) return; const bul = W.kind === 'rifle' || W.kind === 'shotgun', c = W.shaft === 'storm' ? [.5, 1.9, 2.6] : bul ? [2.6, 1.9, 1] : [1.5, 1.35, 1.1];
+    const n = p.length; if (n < 2) return; const bul = W.kind === 'rifle' || W.kind === 'shotgun', c = TRAIL[W.shaft] || (bul ? [2.6, 1.9, 1] : [1.5, 1.35, 1.1]);
     for (let i = 1; i < n; i++) { const a0 = (i - 1) / n, a1 = i / n, d = Math.hypot(p[i][0] - eye[0], p[i][1] - eye[1], p[i][2] - eye[2]), w = (bul ? .006 : .008) + d * (bul ? .0005 : .0009), z = i === 1 ? 1 : 0; ribbon([p[i - 1][0] + o[0] * z, p[i - 1][1] + o[1] * z, p[i - 1][2] + o[2] * z], p[i], w * a0, w * a1, c, (mine ? .42 : .3) * a0 * k, (mine ? .42 : .3) * a1 * k, 1); }
   }
   function markQuads(h) { const c = [2, .95, .25]; for (const q of h.marks) { const d2 = M.dist2(q.x, q.z, eye[0], eye[2]); if (d2 > 1600) continue; const a = .5 * M.sat((45 - (h.t - q.t)) / 12) * (.6 + .4 * Math.sin(V.t * 2 + q.x)); const sx = Math.cos(q.yaw) * .09, sz = -Math.sin(q.yaw) * .09; flat(q.x + sx, q.y + .05, q.z + sz, .045, .075, q.yaw, c, a, 0, 1); flat(q.x - sx, q.y + .05, q.z - sz, .045, .075, q.yaw, c, a, 0, 1); } }
@@ -166,6 +186,8 @@
   const TORN = { bush: ['#5d8038', '#9cb857'], bushRed: ['#a8401f', '#e39a3c'], sage: ['#7f8c6c', '#bcc295'], snowbush: ['#e6eefc', '#84917f'], pear: ['#6f8d52', '#93a765'], saguaro: ['#5f7c48', '#8aa05a'], thorn: ['#6f7238', '#b3a95e'], willow: ['#8a3a22', '#d4713a'], horsetail: ['#4d7a3e', '#a3c25f'] };
   /* listeners that turn hunt events into particles */
   V.watch = h => {
+    /* hands, and how they close round each weapon, while the loading screen is still up */
+    if (h.me) { const U = HM.hunters, l = U.LOOKS[V.me || 0]; for (const k of [1, -1]) { const q = U.hand(k, l, R.tier === 'low' ? 3 : 1); mesh(q.key, q); } for (const g of h.me.guns) { const m = A.model(g.w.model); U.holds(m); mesh('w_' + g.w.id, m); if (g.w.shaft) mesh('s_' + g.w.shaft, A.shaft(g.w.shaft)); else if (g.w.load) mesh('r_' + g.w.id, A.round(g.w.id)); } }
     hunt = h; const e = h.ev;
     e.on('fire', o => { const s = h.shots[h.shots.length - 1]; if (s) s.fx = true; if (o.W.kind === 'rifle' || o.W.kind === 'shotgun') { const c = Math.cos(o.pitch), d = [Math.sin(o.yaw) * c, Math.sin(o.pitch), Math.cos(o.yaw) * c], q = !o.mine && HP[o.from], p = o.mine && V.muzzle && !V.scope ? V.muzzle : q && q.muz && V.t - q.seen < .3 ? q.muz : [o.x + d[0] * .9, o.y - (o.mine ? .1 : .15) + d[1] * .9, o.z + d[2] * .9]; V.puff('muzzle', p[0], p[1], p[2], { dir: d, k: .3 + .7 * Math.cbrt(o.W.load[1]), thin: o.mine && V.scope ? .35 : 1 }); } });
     e.on('impact', o => { V.puff(o.kind === 'wood' ? 'chips' : o.kind === 'rock' ? 'stone' : o.kind === 'water' ? 'splash' : 'dust', o.x, o.y, o.z, { dir: o.dir }); });
@@ -200,7 +222,7 @@
   V.fov = () => { const asp = R.asp || root.innerWidth / root.innerHeight; V.portrait = asp < .85; const v = asp < 1 ? 1.24 : asp < 1.5 ? 1.12 : 1.02; return v; };
   const prev = new Map();
   V.huntFrame = (h, dt, peers, post) => {
-    V.t += dt; used = 0; dyn.n = 0;
+    HM.hunters.make(4); V.t += dt; used = 0; dyn.n = 0;
     const p = h.me, e = h.eye(), W = h.gun.w, z = M.lerp(1, W.zoom || 1, M.smooth(.1, 1, p.ads)), f0 = V.fov();
     /* recoil: the view climbs with the gun, is shoved back, jars and settles */
     const J = p.push, big = J * J, glass = W.scope ? 1 - .6 * p.ads : 1, back = J * .07 * glass, sy = Math.sin(p.yaw), cy = Math.cos(p.yaw), jar = Math.sin(V.t * 83) * .006 * big * glass;
@@ -250,7 +272,7 @@
   V.camSpot = { k: 0 };
   /* mode: 'login' | 'camp' | 'chest'; members: list of hunters around the fire */
   V.campFrame = (h, dt, members, mode, chest, post) => {
-    V.t += dt; used = 0; dyn.n = 0; const w = h.w; V.fov(); V.scope = null;
+    HM.hunters.make(6); V.t += dt; used = 0; dyn.n = 0; const w = h.w; V.fov(); V.scope = null;
     look[0] = M.damp(look[0], V.pointer[0], 2.5, dt); look[1] = M.damp(look[1], V.pointer[1], 2.5, dt);
     const P = V.portrait, t = V.t, k = V.camSpot.k = M.damp(V.camSpot.k, mode === 'chest' ? 1 : 0, 3.2, dt), sw = Math.sin(t * .11) * .5, asp = R.asp || 1;
     const c0 = P ? { x: .7 + sw * .5, z: -23.9, h: 2.75, yaw: .02, pitch: .0, fov: 1.0 } : { x: -1.2 + sw, z: -23.8, h: 2.85, yaw: .0, pitch: -.015, fov: .84 };
@@ -280,20 +302,18 @@
 
   /* ---------------- pictures for cards ---------------- */
   const pics = {};
+  /* each kind of weapon from its best side: turned round its own height, seen from above, leaning on the card; square cards, then wide ones. The picture is then fitted round it */
+  const SIDE = { bow: [[3.7, .52, .7], [3.62, .1, 1.36]], compound: [[3.8, .45, .62], [3.75, .1, 1.3]], gun: [[3.86, .3, -.6], [3.45, .18, -.06]], cross: [[2.5, .5, -.3], [2.42, .42, -.02]] };
   V.weaponPic = (id, w, h) => {
     const key = id + w + 'x' + h; if (pics[key]) return pics[key];
-    const W = HM.W[id], m = A.model(W.model), P = A.newPose(m), tall = m.tall, base = m4.id();
-    if (tall) m4.trs(base, 0, 0, 0, 0, -1.02, 0, 1); else m4.trs(base, 0, 0, 0, 0, -1.3, 0, 1);
-    A.pose(m, { loaded: 1, draw: 0 }, base, P);
-    const c = R.icon(w, h, (draw, set, asp) => {
-      const Vm = m4.id(), Q = m4.id(), VP = m4.id(), rot = tall ? .62 : -.36, ext = tall ? m.len * .5 : m.len * .47, hh = tall ? Math.max(ext * .9, ext * .72 / asp) : Math.max(ext * .52, ext * 1.02 / asp), cx = tall ? .07 : (m.gun ? -(m.len / 2 - .42) : -.02) * Math.sin(1.3), cy = tall ? 0 : m.gun ? .02 : .01;
-      m4.ortho(Q, -hh * asp, hh * asp, -hh, hh, .1, 30); m4.view(Vm, 0, 1.4, -9, 0, -1.4 / 9, 1, 0);
-      const Z = m4.trs(m4.id(), 0, 0, 0, 0, 0, rot, 1), Tm = m4.trs(m4.id(), -cx, -cy, 0, 0, 0, 0, 1); m4.mul(VP, Q, m4.mul(m4.id(), Vm, m4.mul(m4.id(), Z, Tm))); set(VP, [0, 1.4, -9]);
-      draw({ mesh: mesh('w_' + id, m), b: P.b, nb: m.n, glow: m.glow });
-      if (tall) { const S = A.shaft(W.shaft), mt = m4.mul(m4.id(), base, m4.trs(m4.id(), -.014, .015, m.nz, 0, 0, 0, 1)); draw({ mesh: mesh('s_' + W.shaft, S), b: A.rigid(mt), nb: 1, glow: STORM }); }
-      if (m.cross) { const S = A.shaft(W.shaft), mt = m4.mul(m4.id(), base, m4.trs(m4.id(), 0, .069, .06, 0, 0, 0, 1)); draw({ mesh: mesh('s_' + W.shaft, S), b: A.rigid(mt), nb: 1 }); }
+    const W = HM.W[id], m = A.model(W.model), P = A.newPose(m), base = m4.id(), [ya, ti, lean] = SIDE[m.compound ? 'compound' : m.bow ? 'bow' : m.cross ? 'cross' : 'gun'][w / h > 1.5 ? 1 : 0]; A.pose(m, { loaded: 1, draw: 0 }, base, P);
+    const d = [Math.cos(ya) * Math.cos(ti), Math.sin(ti), -Math.sin(ya) * Math.cos(ti)], r0 = [-Math.sin(ya), 0, -Math.cos(ya)], u0 = [d[1] * r0[2] - d[2] * r0[1], d[2] * r0[0] - d[0] * r0[2], d[0] * r0[1] - d[1] * r0[0]], c = Math.cos(lean), s = Math.sin(lean), R0 = r0.map((v, k) => v * c + u0[k] * s), U0 = u0.map((v, k) => v * c - r0[k] * s);
+    const S = W.shaft && A.shaft(W.shaft), T = !S ? null : m.bow ? m4.copy(m4.id(), onString(m, base, m.nz)) : m4.trs(m4.id(), 0, .069, .06, 0, 0, 0, 1); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const see = (x, y, z) => { const a = x * R0[0] + y * R0[1] + z * R0[2], b = x * U0[0] + y * U0[1] + z * U0[2]; x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); };
+    for (let i = 0; i < m.mesh.pos.length; i += 3) see(m.mesh.pos[i], m.mesh.pos[i + 1], m.mesh.pos[i + 2]); if (T && m.bow) for (const z of [0, w / h > 3 ? .1 : .79]) see(...m4.pt([0, 0, 0], T, 0, 0, z));
+    return pics[key] = R.icon(w, h, (draw, set, asp) => {
+      const hh = Math.max((y1 - y0) / 2, (x1 - x0) / 2 / asp) * 1.07, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, e = [0, 1, 2].map(k => R0[k] * cx + U0[k] * cy + d[k] * 9), Q = m4.ortho(m4.id(), -hh * asp, hh * asp, -hh, hh, .1, 30), v = m4.id(); for (let k = 0; k < 3; k++) { v[k * 4] = R0[k]; v[k * 4 + 1] = U0[k]; v[k * 4 + 2] = d[k]; } v[12] = -(R0[0] * e[0] + R0[1] * e[1] + R0[2] * e[2]); v[13] = -(U0[0] * e[0] + U0[1] * e[1] + U0[2] * e[2]); v[14] = -(d[0] * e[0] + d[1] * e[1] + d[2] * e[2]);
+      set(m4.mul(m4.id(), Q, v), e); draw({ mesh: mesh('w_' + id, m), b: P.b, nb: m.n, glow: m.glow }); if (S) draw({ mesh: mesh('s_' + W.shaft, S), b: A.rigid(T), nb: 1, glow: GLOWS[W.shaft] });
     });
-    return pics[key] = c;
   };
   V.chestPic = (id, w, h) => {
     const key = 'c' + id + w; if (pics[key]) return pics[key]; const m = A.chest(id), P = A.newPose(m), b = m4.trs(m4.id(), 0, 0, 0, 0, 3.62, 0, 1); F.finish(m, P, b);

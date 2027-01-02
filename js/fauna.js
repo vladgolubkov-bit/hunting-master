@@ -130,7 +130,7 @@
 
   /* ---------------- build a four-legged animal ---------------- */
   const cache = {};
-  F.model = name => cache[name] || (cache[name] = BIRDS[name] ? bird(name) : name === 'hunter' ? hunter() : quadruped(name));
+  F.model = name => cache[name] || (cache[name] = BIRDS[name] ? bird(name) : quadruped(name));
 
   /* beasts.js adds more builds, coats, horns and birds to these */
   F.shapes = SHAPES; F.pal = pal;
@@ -446,35 +446,7 @@
   };
 
   /* ---------------- hunters: 0 hips 1 chest 2 head 3-4 left arm 5-6 right arm 7-8 left leg 9-10 right leg ---------------- */
-  function hunter() {
-    const b = new MB(), coat = hx('#4b5a3a'), coat2 = hx('#5f6e48'), vest = [1, 1, 1], pants = hx('#5a4a38'), boot = hx('#33271f'), skin = hx('#d6a27c'), pack = hx('#6d5638'), glove = hx('#4a3b2e');
-    const pos = [[0, .96, 0], [0, 1.18, 0], [0, 1.53, .01], [.21, 1.43, 0], [.27, 1.17, .02], [-.21, 1.43, 0], [-.27, 1.17, .02], [.1, .93, 0], [.115, .5, .01], [-.1, .93, 0], [-.115, .5, .01]];
-    const parent = [-1, 0, 1, 1, 3, 1, 5, 0, 7, 0, 9];
-    const V = { mat: 5 };                /* material 5: tinted per hunter */
-    b.tube([[.86, .15, .11], [.95, .165, .125], [1.06, .155, .118], [1.2, .18, .13], [1.36, .195, .135], [1.45, .165, .115], [1.5, .07, .07]].map(q => ({ p: [0, q[0], 0], r: [q[1], q[2]], b: [0, 1, sm(.84, 1.05, q[0])] })), 12, (u, t) => t < .3 ? pants : coat, { up: [0, 0, 1] });
-    b.tube([[1.045, .17, .133], [1.06, .173, .136], [1.2, .192, .142], [1.36, .205, .147], [1.44, .162, .124]].map(q => ({ p: [0, q[0], 0], r: [q[1], q[2]], b: [1, 1, 0] })), 12, vest, { up: [0, 0, 1], mat: V.mat });
-    b.box([0, 1.25, -.2], [.27, .36, .15], pack, { b: [1, 1, 0], mat: 1 }); b.cyl([-.17, 1.45, -.19], [.17, 1.45, -.19], .055, .055, 8, hx('#8a6f49'), { b: [1, 1, 0] });
-    b.tube([[1.48, .052, .055], [1.55, .055, .06], [1.6, .075, .082], [1.67, .085, .1], [1.74, .08, .095], [1.79, .05, .06]].map(q => ({ p: [0, q[0], .012], r: [q[1], q[2]], b: [2, 2, 0] })), 9, (u, t) => t < .62 ? skin : hx('#4a3423'), { up: [0, 0, 1] });
-    b.tube([[1.69, .094, .108], [1.75, .093, .107], [1.805, .07, .085], [1.825, .02, .025]].map(q => ({ p: [0, q[0], .01], r: [q[1], q[2]], b: [2, 2, 0] })), 10, vest, { up: [0, 0, 1], mat: 5 });
-    b.box([0, 1.7, .135], [.15, .018, .12], [.92, .92, .92], { b: [2, 2, 0], mat: 5 });
-    for (const s of [1, -1]) b.ell([.033 * s, 1.655, .108], .0105, 5, 4, hx('#171210'), { b: [2, 2, 0], mat: 4 });
-    b.ell([0, 1.63, .102], [.0135, .022, .022], 7, 5, mul(skin, .94), { b: [2, 2, 0] });
-    for (const s of [1, -1]) {
-      const a = s > 0 ? 3 : 5, l = s > 0 ? 7 : 9;
-      b.tube([{ p: [.17 * s, 1.46, 0], r: .06, b: [1, a, .6] }, { p: [.215 * s, 1.42, 0], r: .066, b: [a, a, 0] }, { p: [.245 * s, 1.3, .01], r: .055, b: [a, a, 0] }, { p: [.264 * s, 1.205, .017], r: .0475, b: [a, a, 0] }, { p: [.27 * s, 1.17, .02], r: .046, b: [a, a + 1, .5] }, { p: [.2725 * s, 1.135, .028], r: .0455, b: [a + 1, a + 1, 0] }, { p: [.28 * s, 1.04, .05], r: .04, b: [a + 1, a + 1, 0] }, { p: [.285 * s, .94, .07], r: .034, b: [a + 1, a + 1, 0] }], 10, coat2, { up: [0, 0, 1] });
-      /* a ball in the shoulder and the elbow keeps them round however far they bend */
-      b.ell([.212 * s, 1.426, 0], .0615, 10, 7, coat2, { b: [a, a, 0] }); b.ell([.27 * s, 1.17, .02], .0442, 10, 7, coat2, { b: [a, a, 0] });
-      /* glove: f runs on from the forearm, t to the thumb, n to the palm. The fingers close round a bow, a grip or a string */
-      const Q = { b: [a + 1, a + 1, 0] }, at = (f, t, n) => [(.288 - n + f * .061) * s, .885 - f * .973 + t * .222, .085 + f * .222 + t * .973], open = s > 0 ? .008 : 0;
-      b.tube([{ p: at(-.088, 0, 0), r: .0395, b: Q.b }, { p: at(-.05, 0, 0), r: .0345, b: Q.b }, { p: at(-.034, 0, -.002), r: [.026, .031], b: Q.b }], 10, mul(glove, .8), { up: [0, 0, 1] }); b.ell(at(-.004, 0, -.009), [.0205, .041, .0385], 8, 6, glove, Q);
-      for (let k = 0; k < 4; k++) { const t = .0275 - k * .0178, r = .0108 - Math.abs(k - 1.2) * .0006; b.tube([[.018, -.019, r], [.042 + open, -.012, r * 1.04], [.05 + open, .009 + open * .5, r], [.036 + open * .5, .029 + open, r * .95], [.01, .03 + open, r * .8]].map(q => ({ p: at(q[0], t, q[1]), r: q[2], b: Q.b })), 6, k % 2 ? mul(glove, .86) : glove, { up: [0, 0, 1] }); }
-      b.tube([[-.022, .03, .004, .0125], [.004, .044, .018, .012], [.026, .043, .03 + open, .0098]].map(q => ({ p: at(q[0], q[1], q[2]), r: q[3], b: Q.b })), 6, mul(glove, .92), { up: [0, 1, 0] });
-      b.tube([{ p: [.09 * s, .97, 0], r: [.09, .11], b: [0, l, .5] }, { p: [.1 * s, .8, 0], r: .085, b: [l, l, 0] }, { p: [.112 * s, .62, .008], r: .066, b: [l, l, 0] }, { p: [.115 * s, .5, .01], r: .058, b: [l, l + 1, .5] }, { p: [.117 * s, .33, -.004], r: .055, b: [l + 1, l + 1, 0] }, { p: [.118 * s, .22, -.006], r: .05, b: [l + 1, l + 1, 0] }], 7, pants, { up: [0, 0, 1] });
-      b.tube([{ p: [.118 * s, .27, -.006], r: .062, b: [l + 1, l + 1, 0] }, { p: [.118 * s, .1, -.006], r: .056, b: [l + 1, l + 1, 0] }, { p: [.12 * s, .02, .0], r: .058, b: [l + 1, l + 1, 0] }], 7, boot, { up: [0, 0, 1] });
-      b.ell([.121 * s, .045, .07], [.05, .045, .115], 7, 5, boot, { b: [l + 1, l + 1, 0] });
-    }
-    return { mesh: b.done(), parent, pos, n: 11, s: 1, R: 1.4, hunter: true };
-  }
+  F.BODY = { pos: [[0, .96, 0], [0, 1.18, 0], [0, 1.53, .01], [.21, 1.43, 0], [.27, 1.17, .02], [-.21, 1.43, 0], [-.27, 1.17, .02], [.1, .93, 0], [.115, .5, .01], [-.1, .93, 0], [-.115, .5, .01]], parent: [-1, 0, 1, 1, 3, 1, 5, 0, 7, 0, 9], n: 11, s: 1, R: 1.4, hunter: true };      /* what they look like: hunter.js */
   /* h: {x,y,z,yaw,pitch,ph,v,crouch,aim,draw,turn,gun,sit,look}. Body, head and legs, with the arms hanging or resting; F.reach then
      brings the hands to the weapon. Aiming turns the chest side-on, left shoulder first, while the head stays on the target */
   F.poseHunter = (m, h, P) => {
@@ -485,7 +457,7 @@
     set(0, 0, hip, 0);
     set(7, -st * sw - sit * 1.57 - still * .1, 0, wide); set(8, Math.max(0, st) * (.6 + run * .8) * am + sit * 1.4 + still * .08); set(9, st * sw - sit * 1.55 + still * .1, 0, -wide); set(10, Math.max(0, -st) * (.6 + run * .8) * am + sit * 1.3 + still * .04);
     /* the chest spins on its own upright, then leans along the line of aim */
-    const l = c * M.lerp(.35, .16, aim) + run * .2 + Math.sin(t * 1.6) * .012 * (1 - aim * .6) + sit * .12 + (h.gun ? .1 : -.02) * aim - up * .45, sl = Math.sin(l), cl = Math.cos(l), ss = Math.sin(side), cs = Math.cos(side);
+    const l = c * M.lerp(.35, .16, aim) + run * .2 + Math.sin(t * 1.6) * .012 * (1 - aim * .6) + sit * .12 + (h.gun ? .1 : -.02) * aim - up * .62, sl = Math.sin(l), cl = Math.cos(l), ss = Math.sin(side), cs = Math.cos(side);
     set(1, Math.asin(sl * cs), Math.atan2(ss, cl * cs) - hip, Math.atan2(sl * ss, cl));
     /* arms at rest: hanging and swinging with the stride, or on the knees */
     if (sit) { set(3, -.6, .1, 0); set(4, -.6, 0, 0); set(5, -.6, -.1, 0); set(6, -.6, 0, 0); } else { set(3, -.25 + st * .3 * am, 0, 0); set(4, -.35, 0, 0); set(5, .05 - st * .45 * am, 0, 0); set(6, -.3 - run * .5, 0, 0); }
@@ -500,7 +472,7 @@
     /* the head looks where the hunter looks, whatever the chest does; over a gun it comes down onto the stock */
     const nod = c * .1 + run * .08 + sit * .07 - h.pitch * M.lerp(.5, 1, aim) + (h.gun ? .03 : 0) * aim;
     const dip = h.gun ? .034 * aim : 0; F.place(m, P, 2, m4.trs(base, P.w[44] + (Math.sin(h.yaw) - Math.cos(h.yaw) * .6) * dip, P.w[45] - dip, P.w[46] + (Math.cos(h.yaw) + Math.sin(h.yaw) * .6) * dip, nod, h.yaw + (h.look || 0) + st * .1 * am * (1 - aim), (h.gun ? .2 : .04) * aim, 1));
-    if (sit) for (const s of [1, -1]) { const k = s > 0 ? 128 : 160, lx = Math.cos(h.yaw) * s, lz = -Math.sin(h.yaw) * s, fx = Math.sin(h.yaw), fz = Math.cos(h.yaw); F.reach(m, P, s, [P.w[k + 12] + lx * .012 - fx * .05, P.w[k + 13] + .088, P.w[k + 14] + lz * .012 - fz * .05], [lx, -.25, lz], [-lx - fx * .4, .1, -lz - fz * .4], sit); }
+    if (sit) for (const s of [1, -1]) { const k = s > 0 ? 128 : 160, lx = Math.cos(h.yaw) * s, lz = -Math.sin(h.yaw) * s, fx = Math.sin(h.yaw), fz = Math.cos(h.yaw); F.reach(P, s, [P.w[k + 12] + lx * .004 - fx * .115, P.w[k + 13] + .112, P.w[k + 14] + lz * .004 - fz * .115], [lx, -.25, lz], [-lx - fx * .4, .1, -lz - fz * .4], sit); }
     return P;
   };
   /* puts one part exactly where a matrix says */
@@ -511,9 +483,9 @@
     for (let i = 0; i < 12; i += 4) { const X = w[i], Y = w[i + 1], Z = w[i + 2], d = (x * X + y * Y + z * Z) * k; w[i] = X * c + y * Z - z * Y + x * d; w[i + 1] = Y * c + z * X - x * Z + y * d; w[i + 2] = Z * c + x * Y - y * X + z * d; }
   };
   const unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; v[0] /= l; v[1] /= l; v[2] /= l; return v; }, turned = (w, v) => [w[0] * v[0] + w[4] * v[1] + w[8] * v[2], w[1] * v[0] + w[5] * v[1] + w[9] * v[2], w[2] * v[0] + w[6] * v[1] + w[10] * v[2]];
-  /* the middle of a closed hand in the model at rest, side 1 left and -1 right; and how far an arm goes, a touch more when stretched */
-  F.PALM = [.288, .885, .085]; F.REACH = .59;
-  F.palm = (m, P, side, o) => { const b = side > 0 ? 4 : 6, q = m.pos[b]; return F.toWorld(P, b, [F.PALM[0] * side - q[0], F.PALM[1] - q[1], F.PALM[2] - q[2]], o); };
+  /* the left wrist in the model at rest, and how far it can get from the shoulder */
+  F.WRIST = [.2837, .953, .0695]; F.SPAN = .512;
+  F.wrist = (P, side, o) => { const b = side > 0 ? 4 : 6, q = F.BODY.pos[b]; return F.toWorld(P, b, [F.WRIST[0] * side - q[0], F.WRIST[1] - q[1], F.WRIST[2] - q[2]], o); };
   const spin = (w, u, a) => { const c = Math.cos(a), s = Math.sin(a); for (let i = 0; i < 12; i += 4) { const X = w[i], Y = w[i + 1], Z = w[i + 2], d = (u[0] * X + u[1] * Y + u[2] * Z) * (1 - c); w[i] = X * c + (u[1] * Z - u[2] * Y) * s + u[0] * d; w[i + 1] = Y * c + (u[2] * X - u[0] * Z) * s + u[1] * d; w[i + 2] = Z * c + (u[0] * Y - u[1] * X) * s + u[2] * d; } };
   /* how far a limb must turn about its own length u for ref, a direction at rest, to point along t */
   const twist = (w, u, ref, t) => { const a = turned(w, ref), p = a[0] * u[0] + a[1] * u[1] + a[2] * u[2], q = t[0] * u[0] + t[1] * u[1] + t[2] * u[2], x = [0, 1, 2].map(i => a[i] - u[i] * p), y = [0, 1, 2].map(i => t[i] - u[i] * q); return Math.hypot(y[0], y[1], y[2]) < .08 ? 0 : Math.atan2(u[0] * (x[1] * y[2] - x[2] * y[1]) + u[1] * (x[2] * y[0] - x[0] * y[2]) + u[2] * (x[0] * y[1] - x[1] * y[0]), x[0] * y[0] + x[1] * y[1] + x[2] * y[2]); };
@@ -528,10 +500,10 @@
     w.set(P.w.subarray(up, up + 16)); arc(w, turned(w, u0), du); spin(w, du, fore() * .5); spin(v, df, fore());
     if (g > 1) for (let i = 0; i < 12; i++) { w[i] *= g; v[i] *= g; } for (let i = 0; i < 3; i++) { w[12 + i] = S[i]; v[12 + i] = E[i]; } F.place(m, P, a, w); F.place(m, P, a + 1, v);
   };
-  /* brings a hand to a point in the world, the elbow pointing the way of out and the hand closed round the line of thumb.
-     k: how far the hand has left the place where it rests, and bend the same for elbow and thumb */
-  F.reach = (m, P, side, to, out, thumb, k, bend) => {
-    if (!(k > 0)) return; if (bend === undefined) bend = k; const a = side > 0 ? 3 : 5, j = a * 16, T0 = F.palm(m, P, side), e = unit([P.w[j + 28] - P.w[j + 12], P.w[j + 29] - P.w[j + 13], P.w[j + 30] - P.w[j + 14]]);
-    limb(m, P, a, [F.PALM[0] * side, F.PALM[1], F.PALM[2]], [0, 1, 2].map(i => M.lerp(T0[i], to[i], k)), [0, 1, 2].map(i => M.lerp(e[i] * .6 - (T0[i] - P.w[j + 12 + i]) * .6, out[i], bend)), [0, .222, .975], thumb, bend, 1.07);
+  /* brings a wrist to a point in the world, the elbow pointing the way of out and the sleeve turned so that the side of the thumb looks along thumb.
+     k: how far the arm has left the place where it rests */
+  F.reach = (P, side, to, out, thumb, k) => {
+    if (!(k > 0)) return; const m = F.BODY, a = side > 0 ? 3 : 5, j = a * 16, T0 = F.wrist(P, side), e = unit([P.w[j + 28] - P.w[j + 12], P.w[j + 29] - P.w[j + 13], P.w[j + 30] - P.w[j + 14]]);
+    limb(m, P, a, [F.WRIST[0] * side, F.WRIST[1], F.WRIST[2]], [0, 1, 2].map(i => M.lerp(T0[i], to[i], k)), [0, 1, 2].map(i => M.lerp(e[i] * .6 - (T0[i] - P.w[j + 12 + i]) * .6, out[i], k)), [0, .222, .975], thumb, k * .6, 1.06);
   };
 })(typeof window !== 'undefined' ? window : globalThis);

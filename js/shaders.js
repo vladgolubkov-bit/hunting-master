@@ -431,9 +431,7 @@ ${near ? `  /* branches in front of the face thin out so that nobody is blinded 
   /* Paints the grain of stone once at the start, one kind at a time (uKind). Every pattern repeats without a seam: what it is made of lives on a grid
      that closes on itself. The first step writes how high the stone is at each point (two bytes) and its tone, the second finds out which way it leans */
   const FULL = HEAD + `out vec2 vT; void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); vT = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
-  S.grain = [FULL, HEAD + `
-in vec2 vT; out vec4 o; uniform float uKind;
-float rnd(ivec2 c, ivec2 per, int s){ c = ((c % per) + per) % per; uint h = uint(c.x) * 0x9E3779B1u ^ uint(c.y) * 0x85EBCA77u ^ uint(s) * 0xC2B2AE3Du; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15; return float(h >> 8) / 16777215.; }
+  const PAINT = `float rnd(ivec2 c, ivec2 per, int s){ c = ((c % per) + per) % per; uint h = uint(c.x) * 0x9E3779B1u ^ uint(c.y) * 0x85EBCA77u ^ uint(s) * 0xC2B2AE3Du; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15; return float(h >> 8) / 16777215.; }
 float rnd(ivec2 c, int per, int s){ return rnd(c, ivec2(per), s); }
 float soft(vec2 u, ivec2 per, int s){ vec2 p = u * vec2(per), i = floor(p), f = p - i; f = f * f * f * (f * (f * 6. - 15.) + 10.); ivec2 c = ivec2(i); return mix(mix(rnd(c, per, s), rnd(c + ivec2(1, 0), per, s), f.x), mix(rnd(c + ivec2(0, 1), per, s), rnd(c + ivec2(1, 1), per, s), f.x), f.y); }
 /* n sizes of soft spots, each twice as fine as the one before and k times as strong */
@@ -449,7 +447,10 @@ float crack(vec2 u, int per, int s, float w, float some){ return smoothstep(w, 0
 float pits(vec2 u, int per, int s, float share, float size){ Cell c = cells(u, per, s); float r = size * (.35 + .9 * rnd(c.id, per, s + 5)); return step(1. - share, rnd(c.id, per, s + 6)) * smoothstep(r, r * .3, c.d); }
 /* a long wandering crease */
 float crease(vec2 u, int per, int s, float w){ return smoothstep(w, 0., abs(cloud(u, per, 5, s, .5) - .5)); }
-void main(){
+`;
+  S.grain = [FULL, HEAD + `
+in vec2 vT; out vec4 o; uniform float uKind;
+${PAINT}void main(){
   vec2 u = vT, w = stir(u, 5, 5, 1, .13); float h, t;
   if (uKind < .5) {          /* weathered: lumpy, worn, with a few old cracks and crystals in it */
     float cr = crack(w, 2, 31, .05, .5), fold = crease(w, 3, 41, .035), g = cloud(u, 40, 4, 61, .72); Cell q = cells(u, 120, 81);
@@ -580,6 +581,128 @@ void main(){
   int a = int(aBon.x) * 3, b = int(aBon.y) * 3; float w = float(aBon.z) / 255.;
   gl_Position = uVP * vec4(mix(sk(aPos, a), sk(aPos, b), w), 1.);
 }`, HEAD + `void main(){}`];
+
+  /* ---------------- what weapons and hunters are made of ----------------
+     Seven small pictures, painted once by the graphics chip, hold the weave of cloth, the pores of leather and so on. Like those of stone: rg is the way
+     the surface leans, b how high it lies, a its tone. 0 wood (grain along v), 1 twill, 2 leather, 3 metal, 4 chequering, 5 knitting, 6 carbon; 7, scrolls, comes from gear.js */
+  S.weave = [FULL, HEAD + `
+in vec2 vT; out vec4 o; uniform float uKind;
+${PAINT}
+void main(){
+  vec2 u = vT; float h, t;
+  if (uKind < .5) {
+    vec2 w = vec2(u.x + (cloud(u, ivec2(2, 3), 3, 1, .5) - .5) * .2, u.y); float r = w.x * 7. + (cloud(u, ivec2(2, 2), 4, 11, .5) - .5) * 5.5, f = fract(r), ring = smoothstep(0., .8, f) * smoothstep(1., .94, f);
+    float streak = cloud(w, ivec2(34, 2), 3, 21, .62), pore = smoothstep(.58, .74, cloud(w, ivec2(112, 9), 2, 31, .6)) * (.35 + .65 * ring), curl = cloud(u, ivec2(1, 9), 3, 41, .5);
+    h = .62 - .4 * pore - .08 * ring + .1 * (streak - .5); t = .54 + (.45 - ring) * .46 + (streak - .5) * .7 - pore * .26 + (curl - .5) * .34;
+  } else if (uKind < 1.5) {
+    vec2 p = u * 48., f = fract(p); ivec2 c = ivec2(floor(p)); bool over = ((c.x + c.y) & 3) < 2; float a = over ? f.x : f.y, e = float((c.x + c.y) & 1), b = (over ? f.y : f.x) * .5 + e * .5; if (!over) b = 1. - b;
+    float id = over ? rnd(ivec2(c.x, 0), 48, 3) : rnd(ivec2(0, c.y), 48, 4);
+    h = .18 + (.34 + .36 * sin(3.1416 * clamp(b, 0., 1.))) * (1. - pow(abs(a * 2. - 1.), 2.4)) + (cloud(u, 64, 2, 7, .6) - .5) * .3; t = .42 + .24 * h + (id - .5) * .22 + (cloud(u, 5, 5, 9, .6) - .5) * .7;
+  } else if (uKind < 2.5) {
+    vec2 v = stir(u, 20, 3, 3, .03); Cell q = cells(v, 34, 5), g = cells(stir(u, 7, 3, 13, .07), 9, 19); float fold = smoothstep(.07, .0, g.gap);
+    h = .3 + .5 * smoothstep(.02, .34, q.gap) + (cloud(u, 30, 4, 23, .6) - .5) * .4 - .28 * fold; t = .5 + (cloud(u, 4, 6, 29, .62) - .5) * 1.25 - .16 * smoothstep(.12, .0, q.gap) - .12 * fold;
+  } else if (uKind < 3.5) {
+    float b = cloud(u, ivec2(3, 150), 2, 1, .6), c = 0.; for (int i = 0; i < 7; i++) { float a = float(i - 3), q = u.y * 2. + u.x * a + rnd(ivec2(i, 1), 97, 5) + (cloud(u, 2, 2, 51 + i, .5) - .5) * .25, d = abs(fract(q) - .5) / sqrt(4. + a * a); c += smoothstep(.0016, .0004, d) * smoothstep(.5, .62, cloud(u, 5, 2, 61 + i, .5)); }
+    h = .55 + (b - .5) * .3 + (cloud(u, 60, 3, 7, .6) - .5) * .3 - .22 * min(c, 1.); t = .5 + (cloud(u, 3, 6, 17, .58) - .5) * 1.3 + (b - .5) * .25 + .2 * min(c, 1.);
+  } else if (uKind < 4.5) {
+    vec2 q = abs(fract(vec2(u.x + u.y, u.x - u.y) * 12.) - .5) * 2.; h = pow(1. - max(q.x, q.y), .8); t = .3 + .55 * h + (cloud(u, 8, 3, 3, .6) - .5) * .3;
+  } else if (uKind < 5.5) {
+    vec2 p = vec2(u.x * 14., u.y * 20.); float x = fract(p.x) - .5, y = p.y + abs(x) * 1.7, f = fract(y) * 2. - 1., g = 1. - pow(abs(abs(x) * 4. - 1.), 2.6); ivec2 c = ivec2(floor(p.x), floor(y));
+    h = .1 + .7 * max(0., g) * (1. - f * f) + (cloud(u, 64, 2, 5, .6) - .5) * .25; t = .34 + .34 * h + (rnd(c, ivec2(14, 20), 7) - .5) * .18 + (cloud(u, 4, 4, 9, .6) - .5) * .4;
+  } else {
+    vec2 p = u * 16., f = fract(p); ivec2 c = ivec2(floor(p)); bool over = ((c.x + c.y) & 3) < 2; float a = over ? f.x : f.y, l = over ? f.y : f.x, fib = over ? cloud(u, ivec2(190, 4), 2, 3, .6) : cloud(u, ivec2(4, 190), 2, 4, .6);
+    h = .3 + .5 * (1. - pow(abs(a * 2. - 1.), 3.)) + (fib - .5) * .18; t = (over ? .74 : .3) + (fib - .5) * .3;
+  }
+  h = clamp(h, 0., .9999) * 255.; o = vec4(floor(h) / 255., fract(h), clamp(t, 0., 1.), 1.);
+}`];
+  /* uLook, for each weapon: [1 if its wood grows along y (a bow), 0 along z; gloss; how many chequered fields; how dark the figure of the wood is],
+     two chequered fields [z from, to, y from, to], an emblem [z, y, half its size, which one], a plate with scrolls [z, y, half its length, half its height], the metal of the emblem */
+  S.gear = [HEAD + SKINV + `
+out vec3 vP; out vec3 vN; out vec4 vC; out vec3 vO; out vec3 vM; out vec3 vX; out vec3 vY; out float vK; flat out int vI;
+void main(){
+  int a = int(aBon.x) * 3, b = int(aBon.y) * 3; float w = float(aBon.z) / 255.;
+  vP = mix(sk(aPos, a), sk(aPos, b), w); vN = mix(sn(aNor.xyz, a), sn(aNor.xyz, b), w);
+  vX = mix(vec3(uB[a].x, uB[a+1].x, uB[a+2].x), vec3(uB[b].x, uB[b+1].x, uB[b+2].x), w); vY = mix(vec3(uB[a].y, uB[a+1].y, uB[a+2].y), vec3(uB[b].y, uB[b+1].y, uB[b+2].y), w);
+  vC = aCol; vO = aPos; vM = aNor.xyz; vK = max(aNor.w, 0.) * 2.; vI = int(aBon.w);
+  gl_Position = uVP * vec4(vP, 1.);
+}`,
+  HEAD + ENV + `
+uniform vec4 uTint;     /* rgb multiply, flash */
+uniform vec4 uGlow;     /* rgb, amount: what glows; for hunters the colour of their party */
+uniform float uFade;
+uniform sampler2DArray uWeave; uniform sampler2D uMarks; uniform vec4 uLook[6];
+in vec3 vP; in vec3 vN; in vec4 vC; in vec3 vO; in vec3 vM; in vec3 vX; in vec3 vY; in float vK; flat in int vI; out vec4 o;
+/* 0 cloth, 1 wood, 2 what glows, 3 steel, 4 polymer, 5 cloth in the party's colour, 6 leather, 7 skin, 8 brass and gold, 9 ice and crystal, 10 engraved metal,
+   11 glass, 12 rubber, 13 knitted, 14 chequered flannel, 15 camouflage, 16 hair, 17 horn and ivory, 18 carbon, 19 feathers */
+const vec4 MA[20] = vec4[20](      /* which picture, how often it repeats on a meter, how deep, how strong its tone */
+  vec4(1., 15., 1., .8), vec4(0., 9., .55, 1.), vec4(3., 5., 0., .2), vec4(3., 5., .3, .45), vec4(2., 18., .3, .25), vec4(1., 15., 1., .8), vec4(2., 12., 1.15, .9), vec4(2., 26., .2, .3), vec4(3., 6., .25, .35), vec4(2., 6., .5, 1.),
+  vec4(3., 5., .2, .3), vec4(3., 3., 0., 0.), vec4(2., 30., .6, .35), vec4(5., 9., 1.5, .8), vec4(1., 15., .9, .6), vec4(1., 15., .9, .7), vec4(0., 40., 1.1, 1.), vec4(0., 7., .16, .5), vec4(6., 11., .5, .9), vec4(0., 30., .3, .35));
+const vec4 MB[20] = vec4[20](      /* rough, metal, lacquer, a soft edge of light as on wool */
+  vec4(.95, 0., 0., .3), vec4(.46, 0., .75, 0.), vec4(.5, 0., 0., 0.), vec4(.3, 1., 0., 0.), vec4(.52, 0., .12, 0.), vec4(.95, 0., 0., .3), vec4(.58, 0., .14, .04), vec4(.55, 0., 0., .06), vec4(.2, 1., 0., 0.), vec4(.12, 0., .9, .5),
+  vec4(.26, 1., 0., 0.), vec4(.05, 0., 1., 0.), vec4(.85, 0., 0., .08), vec4(1., 0., 0., .4), vec4(.95, 0., 0., .35), vec4(.95, 0., 0., .25), vec4(.5, 0., .1, .2), vec4(.36, 0., .6, .05), vec4(.4, .15, .9, 0.), vec4(.7, 0., 0., .2));
+/* what a shiny surface mirrors. In the armory a dark room with two soft lamps, outside the sky, the haze and the ground */
+vec3 around(vec3 r, float ro){
+  if (uVeil < 0.) {
+    vec3 c = mix(vec3(.1, .09, .085), vec3(.34, .37, .43), smoothstep(-.5, .9, r.y)); float w = .05 + ro * .55, a = r.y * .8 + r.x * .25 - .46, b = r.x * .75 - r.y * .15 - .62;
+    return c + vec3(2.3, 2.2, 2.05) * smoothstep(w, -w, abs(a) - .17) * (1. - .55 * ro) + vec3(.75, .95, 1.25) * smoothstep(w, -w, abs(b) - .1) * (1. - .5 * ro);
+  }
+  float w = .07 + ro * .85, s = max(dot(r, uSunDir), 0.); vec3 sky = mix(horizon(r), uSkyAmb * 1.5, smoothstep(.02, .55 + ro * .3, r.y)), gnd = uGndAmb * .8 + uSunCol * .05;
+  return mix(gnd, sky, smoothstep(-w, w, r.y + .03)) + uSunCol * (pow(s, mix(90., 5., ro)) * mix(1.2, .1, ro));
+}
+float ggx(float nh, float nl, float nv, float ro){ float a = ro * ro, a2 = a * a, d = nh * nh * (a2 - 1.) + 1., k = a * .5 + .03; return a2 / (3.1416 * d * d) * .25 / ((nl * (1. - k) + k) * (nv * (1. - k) + k)); }
+void main(){
+  vec3 N0 = normalize(vN), V = normalize(uCam - vP), M0 = normalize(vM); if (dot(N0, V) < -.35) N0 = -N0;
+  int m = min(vI, 19); vec4 A = MA[m], B = MB[m]; bool wood = m == 1 || m == 16 || m == 17 || m == 19, up = uLook[0].x > .5 || m == 16;
+  vec3 k = wood ? up ? vec3(A.y, A.y * (m == 16 ? .09 : .22), A.y) : vec3(A.y, A.y, A.y * .22) : vec3(A.y), q = vO * k * (uLook[3].z < 0. ? 1.7 : 1.), w = M0 * M0; w *= w; w /= w.x + w.y + w.z; bool turn = wood && !up;
+  vec4 tx = texture(uWeave, vec3(turn ? q.yz : q.zy, A.x)), ty = texture(uWeave, vec3(q.xz + .37, A.x)), tz = texture(uWeave, vec3(q.xy + .71, A.x)); vec2 a = tx.rg * 2. - 1., b = ty.rg * 2. - 1., c2 = tz.rg * 2. - 1.;
+  vec3 lean = ((turn ? vec3(0., a.x, a.y) : vec3(0., a.y, a.x)) * w.x + vec3(b.x, 0., b.y) * w.y + vec3(c2, 0.) * w.z) * A.z; float high = tx.b * w.x + ty.b * w.y + tz.b * w.z, tone = tx.a * w.x + ty.a * w.y + tz.a * w.z;
+  vec3 alb = vC.rgb * vC.rgb * uTint.rgb; float ro = B.x, metal = B.y, coat = B.z, ao = vC.a, glow = 0.; vec3 wide = texture(uNoise, vO.zy * 1.7 + vO.xx * 1.3).rgb;
+  if (m == 1) {
+    float dark = min(uLook[0].w, 1.); if (uLook[0].w > 1.3) alb = mix(alb, vec3(.016, .011, .008), .94 * smoothstep(.5, .64, .5 + .5 * sin(vO.z * 84. + (wide.r - .5) * 11. + sin(vO.y * 52.) * 1.3) - .5 * abs(vO.y + .012) / .11 * step(.0, vO.z) + (wide.g - .5) * .3));
+    alb *= mix(vec3(1.), mix(vec3(.3, .22, .17), vec3(1.42, 1.34, 1.22), smoothstep(.1, .95, tone)), .55 + .45 * dark); coat *= .35 + .65 * uLook[0].y; ro = mix(.75, ro, uLook[0].y);
+    /* chequering: two fields with slanted ends and a fine line around them */
+    for (int i = 1; i < 3; i++) if (float(i) <= uLook[0].z) {
+      vec4 f = uLook[i]; vec2 P = vec2(vO.z, vO.y), mid = vec2(f.x + f.y, f.z + f.w) * .5, h = vec2(f.y - f.x, f.w - f.z) * .5, d = abs(P - mid); d.x += d.y * .55 - h.y * .28; float e = max(d.x - h.x, d.y - h.y), px = fwidth(e) + 1e-5, in0 = smoothstep(px, -px, e) * smoothstep(.35, .7, abs(M0.x) + .25) * step(abs(vO.x), .0285);
+      vec2 cu = P * vec2(15., 24.); vec4 ch = textureGrad(uWeave, vec3(cu, 4.), dFdx(cu), dFdy(cu)); vec2 cl = ch.rg * 2. - 1.; lean = mix(lean, vec3(0., cl.y, cl.x) * 1.5, in0); alb *= mix(1., .42 + .72 * ch.b, in0); ro = mix(ro, .7, in0); coat *= 1. - .8 * in0;
+      float line = smoothstep(.0011 + px, .0004, abs(e - .0012)) * step(.3, abs(M0.x)); alb *= 1. - .55 * line;
+    }
+  } else if (m == 14) {          /* flannel: broad bands of two colours over each other */
+    /* the bands run along a sleeve, a leg or the trunk, and round it */
+    vec2 P = up ? vO.xz : vec2(vO.x, -vO.y); float R = .046, l = up ? vO.y : vO.z; if (up) { float y = 1.43 - vO.y, cx = .21 + y * .15; if (abs(vO.x) > cx - .07 && y > -.06) P -= vec2(sign(vO.x) * cx, max(y, 0.) * .13); else R = .17; }
+    vec2 p = vec2(l, atan(P.x, P.y) * R) / .078, f = abs(fract(p) - .5) * 2., e = min(fwidth(p), .2) * 2. + .02; vec2 s = smoothstep(.5 - e, .5 + e, f); alb = mix(alb, vec3(.016, .015, .017), (s.x + s.y) * .47) * (.62 + .76 * tone);
+  } else if (m == 15) {          /* camouflage: three tones in soft patches */
+    float n1 = texture(uNoise, vO.yz * vec2(1.3, 1.9) + vO.xx * 1.5).r, n2 = texture(uNoise, vO.zy * vec2(2.1, 1.5) + vO.xx * 2.1 + .4).g, e = .012; alb = mix(alb, alb * vec3(.42, .46, .36), smoothstep(.52 - e, .52 + e, n1)); alb = mix(alb, vec3(.3, .25, .15), smoothstep(.6 - e, .6 + e, n2) * .8); alb *= .62 + .76 * tone;
+  } else if (m == 17) alb *= mix(vec3(.62, .5, .36), vec3(1.12, 1.1, 1.06), smoothstep(.15, .8, tone * .7 + wide.r * .3));
+  else alb *= 1. + (tone - .5) * 2. * A.w * .5;
+  if (m == 4 && uLook[0].w > 1.5 && alb.g > .06) {          /* camouflage painted on: woods, or snow */
+    bool snow = uLook[0].w > 2.5; float n1 = texture(uNoise, vO.yz * vec2(1.7, 2.3) + vO.xx * 1.5).r, n2 = texture(uNoise, vO.zy * vec2(2.9, 2.1) + vO.xx * 2.1 + .4).g, e = .008; alb = mix(alb, snow ? vec3(.2, .26, .32) : vec3(.05, .065, .03), smoothstep(.53 - e, .53 + e, n1)); alb = mix(alb, snow ? vec3(.44, .5, .56) : vec3(.15, .105, .055), smoothstep(.59 - e, .59 + e, n2));
+  }
+  if (m == 5 || m == 13 && min(vC.r, vC.g) > .99) alb = uGlow.rgb * vC.rgb * (.7 + .6 * tone);
+  if (m == 3 || m == 8 || m == 10) { ro = clamp(ro + (tone - .5) * .22 + (wide.b - .5) * .05, .1, 1.); }
+  /* worn edges: the finish is gone and what lies under it shows */
+  if (vK > 0.) { float e = vK * smoothstep(.28, .62, tone * .6 + wide.g * .5); if (metal > .5) { alb = mix(alb, max(alb * 2.2, vec3(.34, .33, .32)), e); ro = mix(ro, .24, e * .6); } else alb = mix(alb, alb * 1.9 + .012, e * .7); }
+  /* scrolls cut into a plate, and an emblem let into wood or steel */
+  /* plain steel under the scrolls is hardened in charcoal, which leaves clouds of blue, brown and straw on it */
+  if (m == 10) { float q = max(vC.r, max(vC.g, vC.b)), e = smoothstep(.22, .06, (q - min(vC.r, min(vC.g, vC.b))) / max(q, .01)); vec2 h = vO.zy * 2.7 + vO.xx * 1.9; float a1 = texture(uNoise, h).r, a2 = texture(uNoise, h * 2.3 + .4).g; alb = mix(alb, alb * mix(mix(vec3(.42, .46, .72), vec3(.66, .5, .5), smoothstep(.42, .58, a1)), vec3(.95, .78, .5), smoothstep(.56, .68, a2)), .8 * e); }
+  if (m == 10) { vec4 f = uLook[4]; vec2 P = vec2(vO.z, vO.y), d = abs(P - f.xy) - f.zw; float e = max(d.x, d.y), px = fwidth(e) + 1e-5, in0 = smoothstep(px, -px, e + .0016) * smoothstep(.6, .85, abs(M0.x)), line = smoothstep(.0007 + px, .0002, abs(e + .0006)) * step(.6, abs(M0.x)); vec2 su = (P - f.xy) * 17.; vec4 sc = textureGrad(uWeave, vec3(su, 7.), dFdx(su), dFdy(su)); vec2 cl = sc.rg * 2. - 1.; lean = mix(lean, vec3(0., cl.y, cl.x) * 1.3, in0); alb *= 1. - .72 * in0 * smoothstep(.62, .2, sc.b); alb *= 1. - .6 * line; ro = mix(ro, .42, in0 * smoothstep(.62, .2, sc.b)); }
+  if (uLook[3].z > 0. && abs(M0.x) > .5 && (m == 1 || m == 4 || m == 3 || m == 17)) { vec4 f = uLook[3]; vec2 P = vec2(vO.z - f.x, f.y - vO.y) / f.z * .5 + .5; if (all(greaterThan(P, vec2(.01))) && all(lessThan(P, vec2(.99)))) { vec2 cell = vec2(mod(f.w, 4.), floor(f.w / 4.)), g = (P + cell) * .25; vec2 dx = dFdx(vO.zy) / f.z * .125 * vec2(1., -1.), dy = dFdy(vO.zy) / f.z * .125 * vec2(1., -1.); float in0 = smoothstep(.4, .6, textureGrad(uMarks, g, dx, dy).r), px = .0012, l = textureGrad(uMarks, g + vec2(px, 0.), dx, dy).r - textureGrad(uMarks, g - vec2(px, 0.), dx, dy).r, n = textureGrad(uMarks, g + vec2(0., px), dx, dy).r - textureGrad(uMarks, g - vec2(0., px), dx, dy).r;
+    vec3 gold = uLook[5].rgb; alb = mix(alb, gold * (.8 + .4 * tone), in0); metal = mix(metal, uLook[5].a, in0); ro = mix(ro, .24, in0); coat *= 1. - in0; lean = mix(lean, vec3(0.), in0) + vec3(0., n, -l) * .5; } }
+  vec3 X = normalize(vX), Y = normalize(vY), Z = cross(X, Y), N = normalize(N0 + X * lean.x + Y * lean.y + Z * lean.z);
+  float nv = max(dot(N, V), .02), nl = dot(N, uSunDir), sh = shadowAt(vP, N0), cave = mix(.35, 1., ao) * mix(.72, 1., smoothstep(.0, .45, high)); vec3 amb = mix(uGndAmb, uSkyAmb, N.y * .5 + .5), H = normalize(uSunDir + V); float nh = max(dot(N, H), 0.), vh = max(dot(V, H), 0.);
+  /* light that sinks in and comes out again, redder, where skin turns away from the sun */
+  vec3 lit = m == 7 ? vec3(max(nl * .75 + .25, 0.), max(nl * .88 + .12, 0.), max(nl, 0.)) : vec3(max(nl, 0.));
+  vec3 c = alb * (1. - metal) * (uSunCol * lit * sh * mix(.6, 1., ao) + amb * cave);
+  vec3 F0 = mix(vec3(.04), alb, metal), F = F0 + (1. - F0) * pow(1. - vh, 5.);
+  c += uSunCol * F * min(ggx(nh, max(nl, 0.), nv, max(ro, .12)), 3.) * max(nl, 0.) * sh * mix(.5, 1., ao);
+  vec3 r = reflect(-V, N), Fe = F0 + (max(vec3(1. - ro), F0) - F0) * pow(1. - nv, 5.); c += around(r, ro) * Fe * mix(.25, 1., ao) * (metal > .5 ? uVeil < 0. ? .95 : .55 : .7);
+  if (coat > 0.) { vec3 N1 = normalize(mix(N, N0, .7)), r1 = reflect(-V, N1); float n1 = max(dot(N1, V), .02), f1 = .04 + .96 * pow(1. - n1, 5.); c = c * (1. - f1 * coat) + coat * (around(r1, .16) * f1 * mix(.3, 1., ao) + uSunCol * .05 * ggx(max(dot(N1, H), 0.), max(dot(N1, uSunDir), 0.), n1, .2) * max(dot(N1, uSunDir), 0.) * sh); }
+  if (B.w > 0.) c += B.w * pow(1. - nv, 3.) * (alb * .6 + .05) * (uSkyAmb + uSunCol * .35 * sh * max(0., nl + .4)) * ao;
+  if (m == 11) { float f = .05 + .95 * pow(1. - nv, 4.); c = vec3(.006, .01, .016) + around(r, .04) * f * vec3(1.) + vec3(.1, .05, .22) * pow(nv, 3.) * .5 + vec3(.02, .1, .07) * pow(1. - nv, 2.); }
+  if (m == 9) c += alb * (.1 + .4 * pow(1. - nv, 2.)) * (uSkyAmb + uSunCol * .2) * (.3 + 1.1 * tone) + uGlow.rgb * uGlow.a * .12 * (.6 + .4 * sin(uTime * 2. + vO.y * 9.));
+  if (m == 2) c = c * .3 + alb * 1.2 + uGlow.rgb * uGlow.a * (.65 + .35 * sin(uTime * 2.4 + vO.y * 6.));
+  c = mix(c, vec3(1.6, 1.5, 1.35), uTint.a);
+  o = vec4(fog(c, vP), uFade);
+}`];
 
   /* x-ray view for the shot report and the field guide */
   S.xray = [S.skin[0], HEAD + `
