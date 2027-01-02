@@ -90,7 +90,7 @@
         q.u += dt * beat / q.T; need = true; if (p >= D) q.n = n;
         const u = Math.min(1, q.u), T = (1 - u) * q.T / beat + wait, yw = a.yaw + o.wy * Math.min(.3, T), cn = cos(yw), sn = sin(yw), tx = a.x + o.vx * T + cn * nx + sn * nz, tz = a.z + o.vz * T - sn * nx + cn * nz, e = u - A / TAU * sin(TAU * u);
         q.x = q.sx + (tx - q.sx) * e; q.z = q.sz + (tz - q.sz) * e; q.y = q.sy + (foot(tx, tz) - q.sy) * e;
-        if (u >= 1) { q.up = 0; q.u = 0; }
+        if (u >= 1) { q.up = 0; q.u = 0; if (F.step) F.step(a, q.x, q.z); }
       }
       const dx = q.x - a.x, dz = q.z - a.z, fw = dx * sy + dz * cy, dy = q.y - a.y; q.b = fw * ct - dy * st - nz;
       if (!q.up) {      /* the body sinks when a planted foot is far away */

@@ -111,93 +111,6 @@ vec3 sides(vec3 n){ vec3 w = n * n; w *= w; w *= w; return w / (w.x + w.y + w.z)
 
   const S = HM.shaders = {};
 
-  /* ---------------- terrain ---------------- */
-  S.terrain = [HEAD + `
-layout(location=0) in vec3 aPos;
-layout(location=1) in vec4 aNor;
-uniform mat4 uVP;
-out vec3 vP; out vec3 vN;
-void main(){ vP = aPos; vN = aNor.xyz; gl_Position = uVP * vec4(aPos, 1.); }`,
-  HEAD + ENV + HGT + GROUND + STONE + `
-uniform vec4 uCliff;     /* the stone under the grass: which grain, tiles a meter, how deep, bands */
-in vec3 vP; in vec3 vN; out vec4 o;
-void main(){
-  vec3 N = normalize(vN), V = normalize(uCam - vP), px = dFdx(vP), py = dFdy(vP), lean = vec3(0.);
-  float dist = length(uCam - vP);
-  vec2 p = vP.xz;
-  vec4 sp = texture(uSplat, p * uHp.z + .5);
-  vec4 n1 = texture(uNoise, p * .031), n2 = texture(uNoise, p * .19), n3 = texture(uNoise, p * .83);
-  n2 = mix(n2, n1.garb, smoothstep(35., 120., dist) * .8);   /* no small repeats on far hills */
-  float fine = mix(n3.b, .5, smoothstep(18., 60., dist));
-  vec3 c = grassCol(p) * (.74 + .3 * n2.r + .3 * fine);
-  vec3 dirt = uG[2] * (.7 + .35 * n2.g + .35 * fine);
-  float path = smoothstep(.25, .75, sp.r + (n2.r - .5) * .5 + (fine - .5) * .25), cut = 0.;
-  if (uLand.z > 0.) {          /* old paving: slabs of stone, moss in the joints, a few of them gone */
-    vec2 g = (p + (n1.rg - .5) * .5) / vec2(1.25, .9); g.x += .5 * mod(floor(g.y), 2.) + .17 * floor(g.y);
-    vec2 q = .5 - abs(fract(g) - .5), id = floor(g); float e = min(q.x * 1.25, q.y * .9);
-    float tone = fract(sin(dot(id, vec2(12.99, 78.23))) * 43758.5);
-    cut = smoothstep(.07, .015, e) * smoothstep(45., 12., dist);
-    vec3 slab = mix(uG[3], uG[4], .25 + tone * .3) * (.66 + .4 * fine + .22 * n2.g) * (.9 + .2 * fract(tone * 7.3));
-    vec4 st = textureGrad(uStone, vec3(p * .46 + tone, 0.), px.xz * .46, py.xz * .46); slab *= (.45 + 1.1 * st.a) * mix(.55, 1.12, smoothstep(.15, .6, st.b));
-    slab = mix(slab, uG[1] * .8, smoothstep(.5, .78, n2.r * .7 + n1.g * .5 - (st.b - .5) * .3));
-    vec2 to = (fract(g) - .5) * 2.; lean = (vec3(st.r - .5, 0., st.g - .5) * 1.7 + vec3(pow(abs(to.x), 14.) * sign(to.x), 0., pow(abs(to.y), 10.) * sign(to.y)) * .7) * step(.07, tone) * smoothstep(.3, .7, sp.r);      /* each slab is worn round at its rim */
-    dirt = mix(slab, uG[2] * .55, cut * .85);
-    /* where a slab is gone, earth and grass fill the bed it lay in, darker along the rim of its neighbours */
-    float gone = step(tone, .07); c *= 1. - .5 * gone * path * smoothstep(.26, .02, e); dirt = mix(dirt, uG[2] * (.5 + .55 * fine) * smoothstep(-.06, .14, e), gone);
-    path *= uLand.z * mix(1., smoothstep(.4, .62, n3.g * .55 + n2.b * .45 + smoothstep(.24, .02, e) * .3), gone);
-  }
-  if (uLand.w > 0.) {          /* mud that dried out and split open */
-    float k = smoothstep(2.1, .5, vP.y - uTerr.z) * uLand.w * smoothstep(40., 14., dist), cr = min(abs(n3.g - .5), abs(texture(uNoise, p * .57 + .2).b - .5));
-    dirt *= 1. - k * .62 * smoothstep(.05, .012, cr); path = max(path, smoothstep(1.9, .7, vP.y - uTerr.z + n2.r * .6) * uLand.w);
-  }
-  if (uLand.x > 0.) {          /* lava that cooled: ropes and plates of dark crust, ash in the hollows */
-    float k = texture(uNoise, p * .063).g, cr = min(abs(texture(uNoise, p * .16 + n1.rg * .1).g - .5), abs(n3.a - .5) * 2.2), nearby = smoothstep(55., 12., dist);
-    dirt *= (.55 + .9 * smoothstep(.3, .7, k)) * (1. - .55 * smoothstep(.055, .012, cr) * nearby);
-    dirt = mix(dirt, uG[2] * vec3(1.5, 1.45, 1.5), smoothstep(.56, .74, n1.a) * .7);
-  }
-  c = mix(c, dirt, path);
-  float st = .5 + .3 * sin(vP.y * 1.35 + n1.r * 2.4 + n2.g * .5) + .2 * sin(vP.y * 3.7 + n1.g * 2. + n2.r * .6);
-  vec3 rock = mix(uG[4], uG[3], mix(n2.r * .7 + n1.g * .3, st, uTerr.y)) * (.72 + .5 * fine);
-  float slope = smoothstep(uTerr.w + .1, uTerr.w - .08, N.y + (n2.g - .5) * .18);
-  slope = max(slope, sp.g);
-  float icy = 0.;
-  if (slope > .01) {          /* bare rock: the same grain as the stones that lie around, and once more much larger, so that a cliff has shape from afar */
-    vec3 w = sides(N), q = vP * uCliff.y, Q = vP * uCliff.y * .23 + n1.r * .05; Grain g = grainAt(q, w, uCliff.x, uCliff.x == 2. ? 0. : uCliff.x, px * uCliff.y, py * uCliff.y), G = grainAt(Q, w, uCliff.x, uCliff.x == 2. ? 0. : uCliff.x, px * uCliff.y * .23, py * uCliff.y * .23);
-    float band = mix(1., .6 + .8 * texture(uNoise, vec2(vP.x * .006 + vP.z * .007, vP.y * .17 + n1.g * .12)).r, uCliff.w * (1. - w.y)), near = smoothstep(150., 50., dist);
-    rock *= (.5 + .5 * G.tone + .5 * mix(.5, g.tone, near)) * mix(.5, 1.12, smoothstep(.15, .6, G.high)) * mix(1., mix(.62, 1.1, smoothstep(.12, .6, g.high)), near) * band; lean = mix(lean, (G.lean * 1.15 + g.lean * near) * uCliff.z, min(1., slope * 1.5));
-  }
-  if (uLand.y > 0.) {          /* the face of a glacier: blue where it is deep, white where it weathers, in layers and streaks */
-    icy = smoothstep(uLand.y - 7., uLand.y + 7., vP.z + (n1.r - .5) * 18.) * smoothstep(.95, .72, N.y);
-    vec4 k = texture(uNoise, vec2((p.x + p.y * .4) * .09, vP.y * .018)), k2 = texture(uNoise, vec2((p.x - p.y * .3) * .33, vP.y * .05));
-    float lay = .5 + .5 * sin(vP.y * .9 + k.r * 7.), deep = smoothstep(.3, .62, k.g * .55 + k2.r * .45);
-    rock = mix(rock, mix(vec3(.46, .68, .82), vec3(.03, .2, .42), deep) * (.66 + .28 * lay + .4 * (k2.g - .5)), icy);
-  }
-  c = mix(c, rock, slope);
-  float wet = smoothstep(.55, .0, vP.y - uTerr.z - n2.r * .35);
-  c = mix(c, uG[5] * (.75 + .4 * fine), wet * (1. - slope * .6));
-  float sn = uTerr.x * smoothstep(.62, .82, N.y + (n2.r - .5) * .22) * (1. - path * .55);
-  if (uTerr.x < .95) sn = smoothstep(.62, .82, N.y) * smoothstep(1.02 - uTerr.x * 1.1, 1.3 - uTerr.x * 1.1, n1.r * .62 + n2.g * .34 + fine * .12 + smoothstep(8., 26., vP.y) * .5 + icy) * (1. - path * .8) * (1. - wet);
-  c = mix(c, uG[6] * (.9 + .16 * n2.g), sn);
-  vec3 b = vec3(n3.g - .5, 0., n3.a - .5) * mix(.55, .0, smoothstep(10., 45., dist));
-  b += vec3(n2.g - .5, 0., n2.a - .5) * .35;
-  N = normalize(N + b * (1. - sn * .55) * (1. - slope * .8) + lean * (1. - sn * .8) * (1. - wet * .6));
-  float sh = shadowOn(vP, normalize(vN));
-  float baked = mix(1., sp.b, smoothstep(26., 70., dist) * .85 + .15);
-  float under = smoothstep(uTerr.z + .02, uTerr.z - 1.6, vP.y);
-  c *= 1. - under * .6;
-  vec3 col = light(c, N, V, sh * baked, mix(.72, 1., sp.b) * (.82 + .2 * n2.r), 0., sn * .18 + wet * .25 + icy * .6, .1 + sn * .25 + icy * .5);
-  if (icy > 0.) col += vec3(.02, .09, .14) * icy * slope;
-  if (uLand.x > 0.) {          /* next to lava the ground glows, and light creeps along the cracks */
-    float up = vP.y - uTerr.z, near = smoothstep(1.15, .02, up + (n2.r - .5) * .8), cr = smoothstep(.03, .004, abs(texture(uNoise, p * .1 + n2.rg * .05).g - .5)) * smoothstep(2.4, .9, up + (n1.g - .5) * 1.4);
-    col += vec3(3.1, .6, .06) * uLand.x * (near * near * 1.1 + cr * (.5 + .4 * sin(uTime * .9 + p.x * .3 + p.y * .2)) * .8) + vec3(.34, .07, .012) * uLand.x * smoothstep(2.6, .2, up) * (.3 + .7 * max(N.y, 0.));
-  }
-  if (uTerr.x > .3) {   /* snow sparkle */
-    float g = texture(uNoise, p * 3.1 + V.xz * .4).b;
-    col += uSunCol * sn * sh * smoothstep(.93, 1., g) * smoothstep(16., 3., dist) * .9;
-  }
-  o = vec4(fog(col, vP), 1.);
-}`];
-
   /* ---------------- instanced plants and rocks ----------------
      Two families: 'veg' for solid things (rocks, logs, blades) and 'leaf' for everything that shows the painted leaves */
   const VEGV = `
@@ -480,52 +393,6 @@ void main(){
   vec3 v = normalize(vec3((at(p - ivec2(1, 0), n) - at(p + ivec2(1, 0), n)) * k, (at(p - ivec2(0, 1), n) - at(p + ivec2(0, 1), n)) * k, 1.)); o = vec4(v.xy * .5 + .5, h, texelFetch(uTex, p, 0).b);
 }`];
 
-  /* ---------------- grass, wrapped around the camera ---------------- */
-  S.grass = [HEAD + ENV + HGT + GROUND + `
-layout(location=0) in vec3 aPos;     /* blade: side, height 0..1, lean */
-layout(location=1) in vec4 aNor;
-layout(location=4) in vec4 iA;       /* x z in the tile, threshold, height */
-uniform mat4 uVP;
-uniform vec4 uSway;
-uniform vec4 uGrass;                 /* tile size, height, width, sparseness */
-uniform vec3 uTip;
-out vec3 vP; out vec3 vN; out vec3 vC; out float vH;
-void main(){
-  float G = uGrass.x;
-  vec2 w = iA.xy * G; w += floor((uCam.xz - w) / G + .5) * G;
-  vec2 rel = w - uCam.xz;
-  float d = length(rel);
-  vec4 sp = textureLod(uSplat, w * uHp.z + .5, 0.);
-  float own = mix(.5, 1., fract(iA.z * 57.31 + iA.w * 23.7)), keep = step(iA.z, sp.a) * smoothstep(0., .2, own - d / (G * .5));
-  if (keep <= .01) { gl_Position = vec4(2., 2., 2., 1.); vP = vec3(0.); vN = vP; vC = vP; vH = 0.; return; }
-  float y = hAt(w);
-  float a = iA.z * 91.7, ca = cos(a), sa = sin(a);
-  float hgt = uGrass.y * iA.w * keep * (.55 + .45 * sp.a);
-  vec3 p = vec3(aPos.x * uGrass.z, aPos.y * hgt, aPos.z * uGrass.z * 1.4);
-  p.xz = vec2(p.x * ca + p.z * sa, -p.x * sa + p.z * ca);
-  float bend = aPos.y * aPos.y;
-  float g = texture(uNoise, w * .012 - uSway.xy * uTime * .035).r;
-  float sw = (.25 + smoothstep(.35, .75, g) * 1.5) * uSway.z;
-  p.xz += uSway.xy * bend * hgt * sw * .55;
-  p.xz += vec2(sin(uTime * 3.1 + w.x * 2.), cos(uTime * 2.7 + w.y * 2.)) * bend * .025 * (1. + uSway.z);
-  p.xz += rel / max(d, .05) * bend * hgt * smoothstep(1.1, .25, d) * .9;
-  p.y -= bend * hgt * sw * .12;
-  vP = vec3(w.x, y - .03, w.y) + p;
-  vN = normalize(vec3(sa * .5 + (iA.z - .5) * .6, 1., ca * .5 + (iA.w - .8) * .6));
-  vec3 base = grassCol(w);
-  vC = mix(base * .62, mix(base * 1.2, uTip, .12 + .5 * fract(iA.z * 17.)), aPos.y);
-  vH = aPos.y;
-  gl_Position = uVP * vec4(vP, 1.);
-}`,
-  HEAD + ENV + `
-in vec3 vP; in vec3 vN; in vec3 vC; in float vH; out vec4 o;
-void main(){
-  vec3 N = normalize(vN), V = normalize(uCam - vP);
-  float sh = shadowAt(vP, vec3(0., 1., 0.));
-  vec3 c = light(vC, N, V, sh, .5 + .5 * vH, .75 * vH, .0, .1);
-  o = vec4(fog(c, vP), 1.);
-}`];
-
   /* ---------------- animals, hunters, weapons, props ---------------- */
   const SKINV = `
 layout(location=0) in vec3 aPos;
@@ -799,6 +666,7 @@ void main(){ vP = vec3(aPos.x * uHp.x * .5, uHp.w, aPos.z * uHp.x * .5); gl_Posi
 uniform sampler2D uRefl; uniform vec4 uWat;   /* reflection on, 1 ice 2 lava, clarity, screen aspect */
 uniform vec4 uSpring;  /* a hot spring: x, z, how wide, on */
 uniform vec3 uShal, uDeep; uniform vec2 uRes; uniform vec4 uSway;
+uniform vec2 uWeed;     /* duckweed on still water, foam along the shore */
 in vec3 vP; out vec4 o;
 void main(){
   vec3 V = normalize(uCam - vP);
@@ -851,9 +719,15 @@ void main(){
   vec3 c = mix(body, re, fr);
   vec3 H = normalize(uSunDir + V);
   c += uSunCol * pow(max(dot(N, H), 0.), 380.) * 2.2 * sh;
-  float foam = smoothstep(.16, .0, dep + (texture(uNoise, p * .5 + uTime * .02).r - .5) * .16);
+  float foam = smoothstep(.16, .0, dep + (texture(uNoise, p * .5 + uTime * .02).r - .5) * .16) * uWeed.y;
   c = mix(c, (uSunCol * .4 + uSkyAmb) * .75, foam * .5);
-  float al = max(smoothstep(.0, .22, dep) * mix(.62, .97, k), fr);
+  float al = max(smoothstep(.0, .22, dep) * mix(.62, .97, k), fr * smoothstep(.0, .06, dep));
+  if (uWeed.x > 0.) {                   /* duckweed: a green skin of tiny leaves that drifts about in rafts and breaks up at the rims */
+    vec2 q = p + w * 1.2 - uSway.xy * uTime * .02; vec4 a = texture(uNoise, q * .037), b = texture(uNoise, q * .19), e = texture(uNoise, q * .93), d = texture(uNoise, q * 2.7);
+    float raft = a.r * .5 + b.a * .34 + e.g * .2 - mix(.78, .46, uWeed.x), grit = mix(.5, d.b, far), on = smoothstep(-.02, .035, raft + (grit - .5) * .09) * smoothstep(.01, .07, dep) * (1. - smoothstep(.62, .7, d.g) * far * .8);
+    vec3 alb = mix(vec3(.11, .19, .03), vec3(.27, .36, .07), smoothstep(.25, .75, b.g * .6 + grit * .5)) * (.7 + .6 * e.r);
+    c = mix(c, light(alb, normalize(N + vec3(d.g - .5, 0., d.a - .5) * .5 * far), V, sh, 1., 0., .12, .15), on); al = mix(al, 1., on);
+  }
   o = vec4(fog(c, vP), clamp(al + foam * .25, 0., 1.));
 }`];
 
@@ -999,4 +873,7 @@ void main(){
   float h = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
   o = vec4(c + (h - .5) / 180., 1.);
 }`];
+
+  /* pieces that the ground and the grass are written with too, see turf.js */
+  HM.glsl = { HEAD, ENV, HGT, GROUND, STONE, PAINT, FULL };
 })(typeof window !== 'undefined' ? window : globalThis);

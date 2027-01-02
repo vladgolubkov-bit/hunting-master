@@ -72,6 +72,20 @@
   }
   const SHIFT = m4.trs(m4.id(), 0, 0, -.12, 0, 0, 0, 1), STORM = [.5, 1.7, 2.4, 1];
 
+  /* footprints: hooves, paws, round feet and claws. s: how large, for an animal of size 1 */
+  const FEET = (() => { const o = {}, K = HM.turf ? HM.turf.FEET : {}, put = (k, s, l) => l.split(' ').forEach(id => { o[id] = [K[k], s]; });
+    put('hoof', .052, 'doe buck ghost pronghorn ram boar ironhide elk wildebeest zebra gazelle warthog sambar buffalo muntjac bison giantelk saiga'); put('paw', .062, 'bear rabbit fox cougar jack coyote gator coon marsh wolf kodiak hare snowfox hyena lioness lion kingmane monitor croc panther tiger moonfang direwolf sabertooth');
+    put('round', .075, 'elephant oldtusk woollyrhino mammoth frosttusk triceratops parasaur'); put('toes', .1, 'compy raptor rex'); return o; })();
+  F.step = (a, x, z) => { const f = FEET[a.kind.id]; if (f && V.at !== 'camp') HM.turf.print(x, z, a.yaw, f[1] * a.m.s * (a.k || 1), f[0]); };
+  /* a hunter's boots. side 1 is the left one */
+  V.boot = (x, z, yaw, side, v) => { const c = Math.cos(yaw), s = Math.sin(yaw), w = .12 * side, l = .08 + Math.min(.2, (v || 0) * .05); HM.turf.print(x + c * w + s * l, z - s * w + c * l, yaw + .09 * side, .155, 0); };
+  /* whoever stands in the grass treads it down. The six that matter most: near the eye, or near where a scope looks */
+  function treads(h, peers) {
+    const l = [], fx = Math.sin(V.cam.yaw), fz = Math.cos(V.cam.yaw), add = (x, z, r, low) => { const dx = x - eye[0], dz = z - eye[2], a = dx * fx + dz * fz, d = Math.hypot(dx, dz), k = low && d > 3 ? 1 / d : 0; if (a < -3 || d > 190) return; l.push([Math.abs(dx * fz - dz * fx) * 2 + Math.abs(a) * .35 + (d > 60 && V.cam.fov > .6 ? 99 : 0), x - dx * k, z - dz * k, low ? 1.9 : r, low ? 1.75 : 1]); };      /* for small game the grass opens towards the hunter, or nobody would ever see it */
+    for (const a of h.animals) if (!a.m.bird || a.y < h.w.h(a.x, a.z) + .5) add(a.x, a.z, .3 + .5 * a.m.s, a.m.top * a.m.s < .95);
+    for (const id in peers || {}) if (peers[id].live) add(peers[id].x, peers[id].z, .6);
+    return l.sort((a, b) => a[0] - b[0]).slice(0, 6).map(q => q.slice(1));
+  }
   /* other hunters: s = {x,y,z,yaw,pitch,ph,v,c,aim,draw,w,color,sit} */
   const HP = {}, add3 = (o, a, k) => [o[0] + a[0] * k, o[1] + a[1] * k, o[2] + a[2] * k], mix3 = (a, b, k) => [M.lerp(a[0], b[0], k), M.lerp(a[1], b[1], k), M.lerp(a[2], b[2], k)], off3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   function hunterObjs(id, s, out, dt) {
@@ -83,6 +97,7 @@
     /* the clothes: all of them from close by, a lighter copy further off */
     const far = V.cam ? Math.hypot(s.x - V.cam.x, s.y - V.cam.y, s.z - V.cam.z) * Math.min(1, V.cam.fov || 1) : 0; if (far > 15) H.near = false; else if (far < 13) H.near = true; const lite = U.body(look, false), B = H.near && R.tier !== 'low' && U.body(look, true) || lite, x0 = s.x, z0 = s.z;
     if (B) out.push({ mesh: mesh(B.key, B), b: H.P.b, nb: m.n, x: s.x, y: s.y + .9, z: s.z, r: 1.3, glow: H.g });
+    { const n = Math.floor((s.ph || 0) * 2); if (H.foot !== undefined && n !== H.foot && (s.v || 0) > .4 && !s.sit) V.boot(s.x, s.z, s.yaw, n % 2 ? 1 : -1, s.v); H.foot = n; }
     const pose = H.P, wrist = side => F.wrist(pose, side), hand = (side, palm, p) => { if (!B) return; const h = U.hand(side, look, H.near ? 2 : 0), k = side > 0 ? 0 : 1, e = (side > 0 ? 4 : 6) * 16 + 12; out.push({ mesh: mesh(h.key, h), b: U.pose(palm, p, side, [pose.w[e], pose.w[e + 1], pose.w[e + 2]], H.hb[k] || (H.hb[k] = new Float32Array(h.n * 12))), nb: h.n, x: x0, y: palm[13], z: z0, r: .5, glow: H.g }); }, idle = side => hand(side, U.hang(palm, pose, side, s.sit, s.yaw), U.LOOSE);
     if (s.sit && !s.show) { idle(1); idle(-1); return; }
     const P = H.wp[W.id] || (H.wp[W.id] = A.newPose(wm)), h = U.holds(wm), cp = Math.cos(pitch), D = [Math.sin(s.yaw) * cp, Math.sin(pitch), Math.cos(s.yaw) * cp], L = [Math.cos(s.yaw), 0, -Math.sin(s.yaw)], UP = [D[1] * L[2], D[2] * L[0] - D[0] * L[2], -D[1] * L[0]];
@@ -181,7 +196,8 @@
     const n = p.length; if (n < 2) return; const bul = W.kind === 'rifle' || W.kind === 'shotgun', c = TRAIL[W.shaft] || (bul ? [2.6, 1.9, 1] : [1.5, 1.35, 1.1]);
     for (let i = 1; i < n; i++) { const a0 = (i - 1) / n, a1 = i / n, d = Math.hypot(p[i][0] - eye[0], p[i][1] - eye[1], p[i][2] - eye[2]), w = (bul ? .006 : .008) + d * (bul ? .0005 : .0009), z = i === 1 ? 1 : 0; ribbon([p[i - 1][0] + o[0] * z, p[i - 1][1] + o[1] * z, p[i - 1][2] + o[2] * z], p[i], w * a0, w * a1, c, (mine ? .42 : .3) * a0 * k, (mine ? .42 : .3) * a1 * k, 1); }
   }
-  function markQuads(h) { const c = [2, .95, .25]; for (const q of h.marks) { const d2 = M.dist2(q.x, q.z, eye[0], eye[2]); if (d2 > 1600) continue; const a = .5 * M.sat((45 - (h.t - q.t)) / 12) * (.6 + .4 * Math.sin(V.t * 2 + q.x)); const sx = Math.cos(q.yaw) * .09, sz = -Math.sin(q.yaw) * .09; flat(q.x + sx, q.y + .05, q.z + sz, .045, .075, q.yaw, c, a, 0, 1); flat(q.x - sx, q.y + .05, q.z - sz, .045, .075, q.yaw, c, a, 0, 1); } }
+  /* the glowing trail of a hurt animal lies on top of the grass */
+  function markQuads(h) { const c = [2, .95, .25]; for (const q of h.marks) { const d2 = M.dist2(q.x, q.z, eye[0], eye[2]); if (d2 > 1600) continue; if (q.up === undefined) q.up = .05 + .7 * HM.turf.tall(h.w, q.x, q.z); const a = .9 * M.sat((45 - (h.t - q.t)) / 12) * (.7 + .3 * Math.sin(V.t * 2 + q.x)), s = 1 + Math.sqrt(d2) * .03, sx = Math.cos(q.yaw) * .1, sz = -Math.sin(q.yaw) * .1; for (const k of [1, -1]) flat(q.x + sx * k, q.y + q.up, q.z + sz * k, .075 * s, .13 * s, q.yaw, c, a, 0, 1); } }
 
   const TORN = { bush: ['#5d8038', '#9cb857'], bushRed: ['#a8401f', '#e39a3c'], sage: ['#7f8c6c', '#bcc295'], snowbush: ['#e6eefc', '#84917f'], pear: ['#6f8d52', '#93a765'], saguaro: ['#5f7c48', '#8aa05a'], thorn: ['#6f7238', '#b3a95e'], willow: ['#8a3a22', '#d4713a'], horsetail: ['#4d7a3e', '#a3c25f'] };
   /* listeners that turn hunt events into particles */
@@ -236,7 +252,7 @@
     /* finished shots leave their path hanging for a moment */
     for (const s of h.shots) prev.set(s, s.trail); for (const [s, tr] of prev) if (!h.shots.includes(s)) { trails.push({ pts: tr.slice(), W: s.W, mine: s.mine, t: V.t, life: s.arrow ? 1.3 : .35 }); if (trails.length > 14) trails.shift(); prev.delete(s); }
     drawParts(dt);
-    R.render({ t: V.t, cam, objs, vm, dyn, vmFov: V.portrait ? 1.0 : .82, post });
+    R.render({ t: V.t, cam, objs, vm, dyn, vmFov: V.portrait ? 1.0 : .82, post, push: treads(h, peers) });
   };
 
   /* ---------------- the camp ---------------- */

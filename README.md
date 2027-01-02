@@ -139,6 +139,7 @@ Almost every number is in `js/data.js`: weapons and their tour (`tour: 0` is the
 | `js/beasts.js` | The animals of tours 5 to 8 |
 | `js/leaves.js` | Paints the leaves, needles and moss that the trees and bushes are covered with |
 | `js/rocks.js` | Shapes the rocks, ruins, statues and standing stones, and paints their grain and carvings |
+| `js/turf.js` | The ground and what grows on it: soil, sand, snow, fallen leaves, grass, flowers and footprints |
 | `js/gear.js` | The tools that weapons and hunters are shaped with, and their scrolls and emblems |
 | `js/hunter.js` | The four hunters: faces, clothes and kit, and hands that close around each weapon |
 | `js/motion.js` | How animals walk, run and fall |

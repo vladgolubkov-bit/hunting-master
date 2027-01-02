@@ -98,7 +98,7 @@
   function wire(h) {
     const e = h.ev, me = h.me;
     e.on('draw', g => S.draw(g.w)); e.on('full', () => S.full()); e.on('relax', () => S.relax()); e.on('reload', g => S.reload(g.w, g.lv)); e.on('empty', () => { S.empty(h.gun.w); HD.say(h.gun.w.kind === 'bow' ? 'Out of arrows. Walk over the glowing ones to pick them up.' : 'Out of ammo.', 2600); }); e.on('swap', () => S.swap()); e.on('pickup', () => S.pickup());
-    e.on('fire', o => { S.fire(o.W, o.mine, o.x, o.z, o.g ? o.g.lv : 1); }); e.on('impact', o => S.impact(o.kind, o.x, o.z, o.W)); e.on('step', s => S.step(s.surf, s.v, s.c));
+    e.on('fire', o => { S.fire(o.W, o.mine, o.x, o.z, o.g ? o.g.lv : 1); }); e.on('impact', o => S.impact(o.kind, o.x, o.z, o.W)); e.on('step', s => { S.step(s.surf, s.v, s.c); foot = -foot; if (s.v < 6) V.boot(s.x, s.z, A.hunt.me.yaw, foot, s.v); });
     e.on('brush', o => { S.brush(o.hard, o.v); const s = HM.save.p.seen; if (o.run && !s.brush) { s.brush = 1; HM.save.touch(); HD.say('Bushes and cacti slow you down. Go around them to keep your speed.', 4600); } });
     e.on('strike', o => { S.strike(o.res, o.kill, o.h.x, o.h.z); HD.hit(o.res.crit ? '#ffc64d' : o.res.vital ? '#9be7ff' : '#ffffff'); HD.pop(o.res.name, o.res.crit ? 'big' : o.res.vital ? 'mid' : '', `+${HM.fmt(o.pts)}${o.kill ? (o.clean ? ', one shot' : '') : o.res.vital ? ', it is badly hurt' : ''}`); HD.report(o); });
     e.on('bled', o => { HD.pop(`${o.a.kind.name} went down`, 'mid', `+${HM.fmt(o.pts)}`); S.strike({ vital: true }, true, me.x, me.z); });
@@ -151,7 +151,7 @@
 
   /* which of the four hunters this one is, by the colour the party gave out */
   const mine = l => { const q = l.find(q => q.me); V.me = q ? Math.max(0, HM.PLAYER_COLORS.indexOf(q.color)) : 0; };
-  let beat = 0;
+  let beat = 0, foot = 1;
 
   /* ---------- the loop ---------- */
   function loop(now) {

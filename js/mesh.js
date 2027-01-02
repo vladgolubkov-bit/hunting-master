@@ -341,15 +341,20 @@
     if (o.berry && !low) for (let k = 0; k < 18; k++) { const at = add(S[k * 2][2], [r() - .5, r() - .5, r() - .5], .1), mk = b.mark(); b.ell(at, .032, 5, 3, hx(o.berry)); b.aim(mk, () => at); }
     return b.done();
   }
-  function wisp(seed, o) {   /* thin blades: reeds and dry brush */
+  /* thin blades: reeds and dry brush. lite: the copy for far away, a third of the blades, twice as wide. The full one turns into it little by little */
+  function wisp(seed, o, lite) {
     const r = M.rng(seed), b = new MB(), A = hx(o.dark), B = hx(o.lite);
     for (let k = 0; k < o.n; k++) {
       const a = k / o.n * TAU + r() * .6, d = o.w * r() * .4, l = o.h * (.6 + r() * .5), ln = o.arch * (.6 + r() * .7), w = o.bw * (.7 + r() * .5);
       const cx = Math.cos(a), cz = Math.sin(a), px = -cz * w, pz = cx * w, col = mix(A, B, r());
+      const reed = o.head && k % 6 === 0, stay = k % 3 === 0 || reed, fat = 1.9; if (lite && !stay) continue;
       /* a cattail: one straight stem that carries its own brown head */
-      if (o.head && k % 3 === 0) { const S = (t, q) => ({ p: [cx * (d + ln * .45 * t), l * t * 1.06, cz * (d + ln * .45 * t)], r: q, a: t * .85 }), hd = hx(o.head); b.tube([S(0, .011), S(.5, .009), S(.8, .008), S(.803, .03), S(.95, .032), S(.955, .006), S(1.08, .003)], 5, (u, t, n) => n === 3 || n === 4 ? hd : shade(mix(A, B, .6), .7 + .3 * t), { up: [0, 0, 1], open: true }); continue; }
+      if (reed) { const S = (t, q) => ({ p: [cx * (d + ln * .45 * t), l * t * 1.06, cz * (d + ln * .45 * t)], r: q, a: t * .85 }), hd = hx(o.head); const pts = lite ? [S(0, .01), S(.8, .008), S(.82, .025), S(.95, .025), S(1.08, .003)] : [S(0, .009), S(.5, .0075), S(.8, .0065), S(.805, .018), S(.82, .024), S(.945, .025), S(.957, .018), S(.963, .0045), S(1.08, .0025)], h0 = lite ? 2 : 3, h1 = lite ? 3 : 6; b.tube(pts, lite ? 3 : 6, (u, t, n) => n >= h0 && n <= h1 ? shade(hd, n === h0 || n === h1 ? .84 : 1.06) : shade(mix(A, B, .6), .7 + .3 * t), { up: [0, 0, 1], open: true }); continue; }
       const at = (t, k2) => [cx * (d + ln * t * t) + px * k2, l * (t - o.droop * t * t), cz * (d + ln * t * t) + pz * k2, t * .9];
-      const mk = b.mark(); b.blade([0, .4, .74].map((t, i) => [at(t, [1, .92, .6][i]), at(t, [-1, -.92, -.6][i])]), at(1, 0), p => shade(col, .55 + .55 * M.sat(p[1] / l + .1))); b.puff(mk, 0, -.4, 0, .6, .5);
+      /* some carry an ear: a thin stalk that ends in a plume */
+      const plume = o.ear && k % 4 === 1, T = plume ? [0, .62, .8] : [0, .4, .74], Q = plume ? [.5, .42, 1.25] : [.75, 1, .62], ear = plume && hx(o.ear);
+      const mk = b.mark(); const wide = lite ? fat : 1, top = plume ? 1.12 : 1; b.blade(T.map((t, i) => [at(t, Q[i] * wide), at(t, -Q[i] * wide)]), at(top, 0), p => { const t = M.sat(p[1] / l); return ear ? mix(shade(col, .55 + .5 * t), shade(ear, .8 + .3 * t), M.smooth(.5, .66, t)) : shade(col, .5 + .62 * M.sat(t + .1)); }); b.puff(mk, 0, -.4, 0, .6, .5);
+      if (!lite) b.aim(mk, q => { const i = q % 7; return (!stay ? at(0, 0) : i === 6 ? at(top, 0) : at(T[i >> 1], Q[i >> 1] * (i & 1 ? -fat : fat))).slice(0, 3); });
     }
     return b.done();
   }
@@ -409,6 +414,7 @@
   const LEAF = [.5, .02, 1, 1], STONE = [.35, .05, .25, 0], BARK = [.6, .03, .3, 0], BLADE = [.4, .02, .8, .9];
   /* lods: the full tree, a light copy with the same outline, and a leafless one that only casts the wide, soft shadows. `near`: the distance at which the full tree has melted
      into its copy (without it, the copies only cast shadows). `far`: where a small plant has shrunk away */
+  const wisps = (seed, o) => [wisp(seed, o), wisp(seed, o, true)];
   const three = (f, seed, o) => [f(seed, o, 0), f(seed, o, 1), f(seed, o, 2)];
   const VEG = {
     pine: () => ({ lods: three(conifer, 11, { h: 11, r: 2.7, rings: 21, per: 7.6, base: .12, lift: .1, droop: .42, len: .5, spray: 1.15, hang: .1, bark: '#6d5746', dark: '#26472b', lite: '#5a8543' }), r: 2.9, h: 11, near: 96, two: true, mat: LEAF }),
@@ -428,9 +434,9 @@
     snowbush: () => ({ lods: three(shrub, 99, { w: .8, h: .8, n: 16, size: .5, dark: '#4a5148', lite: '#84917f' }), near: 46, r: 1.1, h: 1.1, far: 160, two: true, thin: [.7, 1.7], mat: LEAF }),
     fern: () => ({ lods: [fern(101, { n: 9, l: .82, h: .62, dark: '#38662c', lite: '#8fb850' })], r: .9, h: .8, far: 105, two: true, noCast: true, mat: BLADE }),
     fernGold: () => ({ lods: [fern(103, { n: 8, l: .78, h: .55, dark: '#8a6526', lite: '#e0b047' })], r: .9, h: .75, far: 105, two: true, noCast: true, mat: BLADE }),
-    reed: () => ({ lods: [wisp(107, { n: 17, w: .9, h: 1.9, arch: .3, bw: .028, droop: .05, dark: '#4f6a34', lite: '#9fa85c', head: '#5c3d24' })], r: .8, h: 2, far: 120, mat: BLADE }),
-    dry: () => ({ lods: [wisp(109, { n: 30, w: .5, h: .85, arch: .42, bw: .013, droop: .18, dark: '#a98a4a', lite: '#e0c67c' })], r: .6, h: .9, far: 110, noCast: true, mat: BLADE }),
-    straw: () => ({ lods: [wisp(113, { n: 22, w: .4, h: .6, arch: .34, bw: .011, droop: .16, dark: '#9a8a62', lite: '#cdbf95' })], r: .5, h: .6, far: 95, noCast: true, mat: BLADE }),
+    reed: () => ({ lods: wisps(107, { n: 27, w: .9, h: 1.9, arch: .34, bw: .0165, droop: .07, dark: '#4f6a34', lite: '#9fa85c', head: '#5c3d24' }), near: 34, r: .8, h: 2, far: 120, mat: BLADE }),
+    dry: () => ({ lods: wisps(109, { n: 48, w: .5, h: .85, arch: .44, bw: .0078, droop: .2, dark: '#a98a4a', lite: '#e0c67c', ear: '#ead7a4' }), near: 24, r: .6, h: .9, far: 110, noCast: true, mat: BLADE }),
+    straw: () => ({ lods: wisps(113, { n: 38, w: .4, h: .6, arch: .36, bw: .0068, droop: .18, dark: '#9a8a62', lite: '#cdbf95', ear: '#ddd2b2' }), near: 22, r: .5, h: .6, far: 95, noCast: true, mat: BLADE }),
     flower: () => ({ lods: [flowers(117, ['#f4f1e6', '#d3a7e6', '#f0c445'])], r: .6, h: .5, far: 95, noCast: true, mat: BLADE }),
     flowerRed: () => ({ lods: [flowers(119, ['#e8523a', '#f3a03c', '#f6e3a4'])], r: .6, h: .5, far: 95, noCast: true, mat: BLADE }),
     lily: () => ({ lods: [lily()], r: 1.1, h: .2, far: 120, two: true, noCast: true, mat: [.8, .3, .4, .2] }),
@@ -438,7 +444,7 @@
     stump: () => ({ lods: [stump('#6b5442', '#cda97a')], r: .6, h: .5, mat: BARK })
   };
   /* lands.js grows the plants, rocks and ruins of the later tours with the same tools */
-  HM.grow = { VEG, LEAF, STONE, BARK, BLADE, trunk, sprigs, inside, heart, bough, broadleaf, conifer, deadTree, moss, shrub, wisp, fern, flowers, rock, log, lily, three, shade, nrm, add, cross, dot };
+  HM.grow = { VEG, LEAF, STONE, BARK, BLADE, trunk, sprigs, inside, heart, bough, broadleaf, conifer, deadTree, moss, shrub, wisp, wisps, fern, flowers, rock, log, lily, three, shade, nrm, add, cross, dot };
   const made = {}, firm = {};
   models.veg = k => { if (made[k]) return made[k]; const d = made[k] = VEG[k](); d.leafy = d.mat === LEAF; d.mat = new Float32Array(d.mat); return d; };
   /* the part of a plant or rock that stops a shot, as the very triangles on screen: t holds nine numbers for each,

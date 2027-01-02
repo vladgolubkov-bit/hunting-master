@@ -71,7 +71,7 @@
   VEG.baobab = () => ({ lods: [baobab(331, 0), baobab(331, 1), baobab(331, 2)], r: 5.6, h: 11.5, near: 96, two: true, mat: LEAF });
   VEG.termite = () => HM.stone.entry([termite(337)], [3, .5, 1.1, .12], '#c98a58', [0, 0, .7, .4]);
   VEG.thorn = () => ({ lods: three(G.shrub, 353, { w: .95, h: 1.15, n: 15, size: .68, cell: 'acacia', roll: .8, dark: '#5f6330', lite: '#b3a95e' }), near: 46, r: 1.35, h: 1.4, far: 190, two: true, thin: [.7, 1.7], mat: LEAF });
-  VEG.tall = () => ({ lods: [G.wisp(359, { n: 34, w: 1.1, h: 1.28, arch: .4, bw: .015, droop: .2, dark: '#a07c3e', lite: '#ecd08a' })], r: 1, h: 1.35, far: 125, noCast: true, mat: BLADE });
+  VEG.tall = () => ({ lods: G.wisps(359, { n: 58, w: 1.1, h: 1.28, arch: .42, bw: .0092, droop: .22, dark: '#a07c3e', lite: '#ecd08a', ear: '#f4e3b4' }), near: 26, r: 1, h: 1.35, far: 125, noCast: true, mat: BLADE });
   VEG.carcass = () => HM.stone.entry([carcass(367)], [0, 1.3, .4, 0], '#808080', [0, 0, .3, .3], { far: 150 });
   Object.assign(SOLID, { acacia: [.34, 2.6], acaciaB: [.24, 1.6], baobab: [2.45, 9], termite: [.85, 2.1], kopje: [3, 3.6], granite: [1.1, 1.2] }); Object.assign(STONE, { termite: 1, kopje: 1, granite: 1 }); Object.assign(COVER, { thorn: 1.3, tall: 1.05 }); Object.assign(SNAG, { thorn: [.9, 1, 0] }); Object.assign(BIG, { acacia: 5, acaciaB: 3, baobab: 4.4, kopje: 3.4, termite: 1 });
 
@@ -377,7 +377,7 @@
   VEG.bonehut = () => aged(bonehut(641));
   VEG.larch = () => ({ lods: three(G.conifer, 659, { h: 9.5, r: 2, rings: 19, per: 6.4, base: .14, lift: .22, droop: .4, len: .52, spray: 1, hang: .16, bark: '#5f4b3c', dark: '#a86a1c', lite: '#f0b944' }), r: 2.2, h: 9.5, near: 96, two: true, mat: LEAF });
   VEG.willow = () => ({ lods: three(G.shrub, 661, { w: .85, h: .75, n: 15, size: .5, cell: 'sage', roll: .6, dark: '#7a2f1f', lite: '#d4713a' }), near: 46, r: 1.15, h: 1, far: 165, two: true, thin: [.7, 1.7], mat: LEAF });
-  VEG.sedge = () => ({ lods: [G.wisp(673, { n: 28, w: .75, h: .95, arch: .46, bw: .013, droop: .24, dark: '#93763f', lite: '#dcc283' })], r: .8, h: 1, far: 115, noCast: true, mat: BLADE });
+  VEG.sedge = () => ({ lods: G.wisps(673, { n: 48, w: .75, h: .95, arch: .48, bw: .008, droop: .26, dark: '#93763f', lite: '#dcc283', ear: '#efe2bd' }), near: 24, r: .8, h: 1, far: 115, noCast: true, mat: BLADE });
   Object.assign(SOLID, { serac: [1.15, 4], icelump: [.75, .9], berg: [2.8, 3], menhir: [.68, 3.3], erratic: [1.65, 1.9], greystone: [.85, .7], larch: [.2, 6], mskull: [.7, 1.5] });
   Object.assign(STONE, { serac: 1, icelump: 1, berg: 1, icearch: 1, ribs: 1, mskull: 1, bonehut: 1, menhir: 1, erratic: 1, greystone: 1 });
   Object.assign(HULL, { icearch: [[-7.4, 0, 2.6, 0, 9], [7.4, 0, 2.6, 0, 9]], bonehut: [[0, 0, 2.3, 0, 2.6]] }); Object.assign(COVER, { willow: 1.15, sedge: .8 }); Object.assign(SNAG, { willow: [.85, 0, 0] }); Object.assign(BIG, { larch: 2, serac: 1.8, erratic: 1.8, bonehut: 2.4 });
@@ -456,7 +456,7 @@
   VEG.treefern = () => ({ lods: [treefern(751, 4.6)], r: 3.2, h: 6.4, two: true, mat: LEAF });
   VEG.horsetail = () => ({ lods: [horsetail(757)], r: 1.2, h: 4.4, far: 180, two: true, mat: BLADE });
   VEG.gfern = () => ({ lods: [G.fern(761, { n: 11, l: 1.5, h: 1.15, dark: '#1f5a34', lite: '#8cc253' })], r: 1.6, h: 1.5, far: 130, two: true, noCast: true, mat: BLADE });
-  VEG.ashgrass = () => ({ lods: [G.wisp(769, { n: 24, w: .55, h: .7, arch: .4, bw: .013, droop: .2, dark: '#7a2c18', lite: '#dc6a2c' })], r: .6, h: .75, far: 105, noCast: true, mat: BLADE });
+  VEG.ashgrass = () => ({ lods: G.wisps(769, { n: 42, w: .55, h: .7, arch: .42, bw: .0082, droop: .22, dark: '#7a2c18', lite: '#dc6a2c', ear: '#f29a48' }), near: 22, r: .6, h: .75, far: 105, noCast: true, mat: BLADE });
   VEG.giant = () => K.entry([giant(773)], [0, .8, .6, 0], '#8f867f', [0, 0, .6, .5]);
   VEG.jaws = () => K.entry([jaws(787)], [0, .8, .6, 0], '#8f867f', [0, 0, .6, .5]);
   VEG.geyser = () => K.entry([geyser(797)], [3, .4, 1, 0], '#808080', [0, 0, 0, 0], { mat: [.35, .2, .1, 0] });

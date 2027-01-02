@@ -14,8 +14,8 @@
   let gl, cv, q = TIERS.high, W = 0, H = 0, hdr = null, maxS = 0;
   const P = {};               // programs
   const T = {};               // shared textures
-  let fbo = {}, sh = [], world = null, quad, ambVao, ambN = 0, dynVao, dynBuf, grass = null, emptyVao;
-  let grassN = 0, beat = 0;
+  let fbo = {}, sh = [], world = null, quad, ambVao, ambN = 0, dynVao, dynBuf, field = null, emptyVao;
+  let beat = 0;
   const ray = { on: false, x: 0, y: 0, t: 0 };   /* the sun's glare carries over between frames, so it fades instead of flashing behind trees */
 
   /* ---------- set-up helpers ---------- */
@@ -96,7 +96,7 @@
     };
     const a = lay([4, 8, 16, 32, 64], .55), b = lay([6, 12, 24, 48, 96], .55), c = lay([64, 128, 256], .9), e = lay([8, 16, 32, 64], .6);
     for (let i = 0; i < n * n; i++) { d[i * 4] = a[i] * 255; d[i * 4 + 1] = b[i] * 255; d[i * 4 + 2] = c[i] * 255; d[i * 4 + 3] = e[i] * 255; }
-    return tex(n, n, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, d, { wrap: gl.REPEAT, min: gl.LINEAR_MIPMAP_LINEAR, mip: true });
+    R.noise = d; return tex(n, n, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, d, { wrap: gl.REPEAT, min: gl.LINEAR_MIPMAP_LINEAR, mip: true });
   }
 
   /* the painted leaves, with their own smaller copies for far away */
@@ -113,11 +113,11 @@
 
   /* small pictures of a surface, painted by the graphics chip itself, one on top of the other, each with smaller copies for far away: which way it leans, how high it lies, its tone.
      painter: the program that paints them, deep: how deep each is, more: pictures that came ready made, as heights */
-  function grainTexture(n, painter, deep, more) {
+  function grainTexture(n, painter, deep, more, sharp) {
     const t = gl.createTexture(), f = gl.createFramebuffer(), p = P[painter], all = deep.length, x = gl.getExtension('EXT_texture_filter_anisotropic'); let w = n, lv = 1; while (w > 1) { w >>= 1; lv++; }
     gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, lv, gl.RGBA8, n, n, all);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
-    if (x) gl.texParameterf(gl.TEXTURE_2D_ARRAY, x.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    if (x) gl.texParameterf(gl.TEXTURE_2D_ARRAY, x.TEXTURE_MAX_ANISOTROPY_EXT, sharp || 4);
     gl.activeTexture(gl.TEXTURE0); const near = { min: gl.NEAREST, mag: gl.NEAREST }, raw = tex(n, n, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, near), p2 = P.grainLean;
     gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, n, n); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.bindVertexArray(emptyVao);
     for (let i = 0; i < all; i++) {
@@ -148,24 +148,14 @@
     T.noise = noiseTexture();
     T.leaf = leafTexture();
     T.black = tex(1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
-    emptyVao = gl.createVertexArray(); gl.vertexAttrib2f(7, HM.leafCells.solid[0], HM.leafCells.solid[1]); { const low = R.tier === 'low', g = HM.gear.paint(low); T.stone = grainTexture(low ? 256 : 512, 'grain', [.05, .06, .05, .055]); T.weave = grainTexture(low ? 256 : 512, 'weave', [.02, .016, .02, .006, .03, .03, .012, .016], { 7: g.scrolls.data }); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); T.marks = tex(g.marks.n, g.marks.n, gl.R8, gl.RED, gl.UNSIGNED_BYTE, g.marks.data, { min: gl.LINEAR_MIPMAP_LINEAR, mip: true }); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); }
+    emptyVao = gl.createVertexArray(); gl.vertexAttrib2f(7, HM.leafCells.solid[0], HM.leafCells.solid[1]); { const low = R.tier === 'low', g = HM.gear.paint(low); T.stone = grainTexture(low ? 256 : 512, 'grain', [.05, .06, .05, .055]); T.soil = R.soil = grainTexture(low ? 256 : 512, 'soil', HM.turf.DEEP, null, low ? 1 : R.tier === 'high' ? 4 : 2); T.weave = grainTexture(low ? 256 : 512, 'weave', [.02, .016, .02, .006, .03, .03, .012, .016], { 7: g.scrolls.data }); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); T.marks = tex(g.marks.n, g.marks.n, gl.R8, gl.RED, gl.UNSIGNED_BYTE, g.marks.data, { min: gl.LINEAR_MIPMAP_LINEAR, mip: true }); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); }
     { const g = HM.paintSigns(); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); T.signs = tex(g.n, g.n, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, g.data, { min: gl.LINEAR_MIPMAP_LINEAR, mip: true }); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); }
     quad = R.mesh({ pos: new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), idx: new Uint16Array([0, 1, 2, 0, 2, 3]) });
     /* ambient particles */
     const r = M.rng(5), an = 1500, ad = new Float32Array(an * 4);
     for (let i = 0; i < an * 4; i++) ad[i] = r();
     ambVao = instVao(quad, bufferOf(ad), 16); ambN = an;
-    /* grass blades: tufts of five */
-    const gp = [], gi = [];
-    for (let b = 0; b < 5; b++) {
-      const a = b * 1.26 + .3, ox = Math.cos(a) * (.5 + b * .28), oz = Math.sin(a) * (.5 + b * .24), h = .66 + (b * 37 % 10) * .045, ln = (b % 2 ? .75 : -.6), n0 = gp.length / 3;
-      gp.push(ox - .2, 0, oz, ox + .2, 0, oz, ox - .15 + ln * .3, h * .55, oz + ln * .2, ox + .15 + ln * .3, h * .55, oz + ln * .2, ox + ln, h, oz + ln * .7);
-      gi.push(n0, n0 + 1, n0 + 2, n0 + 1, n0 + 3, n0 + 2, n0 + 2, n0 + 3, n0 + 4);
-    }
-    grass = R.mesh({ pos: new Float32Array(gp), idx: new Uint16Array(gi) });
-    const gd = new Float32Array(14000 * 4);
-    for (let i = 0; i < 14000; i++) { gd[i * 4] = r(); gd[i * 4 + 1] = r(); gd[i * 4 + 2] = r() * .98 + .01; gd[i * 4 + 3] = .6 + r() * .7; }
-    grass.iv = instVao(grass, bufferOf(gd), 16);
+    field = HM.turf.field({ gl, mesh: R.mesh, use, set: U, count, noise: R.noise, sheet: d => { gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); const t = tex(2048, 2048, gl.R8, gl.RED, gl.UNSIGNED_BYTE, d, { wrap: gl.REPEAT }); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); return t; } });
     /* CPU particles */
     dynBuf = gl.createBuffer(); dynVao = gl.createVertexArray();
     gl.bindVertexArray(dynVao); gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf);
@@ -303,7 +293,6 @@
     R.tier = t; q = TIERS[t] || TIERS.medium; R.q = q;
     sh.forEach(s => drop(s)); sh = [shadowMap(q.sh0), shadowMap(q.sh1 || 1)];
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    grassN = Math.min(q.grass, 14000);
     W = 0;
   };
   /* call right after R.render: true if the picture came out black or the graphics driver complained */
@@ -377,6 +366,7 @@
     U(p, 'uSway', e.sway); U(p, 'uVeil', e.veil || 0);
     S(p, 'uNoise', 0, T.noise); S(p, 'uSh0', 3, sh[0].t); S(p, 'uSh1', 4, sh[1].t);
     if (p.u.uStone) { gl.uniform1i(p.u.uStone, 7); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.stone); }
+    if (p.u.uSoil) { gl.uniform1i(p.u.uSoil, 11); gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.soil); }
     if (p.u.uWeave) { gl.uniform1i(p.u.uWeave, 9); gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.weave); S(p, 'uMarks', 10, T.marks); }
     U(p, 'uShM0', sh[0].tm); U(p, 'uShM1', sh[1].tm);
     U(p, 'uShP', sh[0].tx || .1, q.sh1 ? sh[1].tx || .2 : 0, 1 / sh[0].n, noShadow ? 0 : 1);
@@ -384,6 +374,7 @@
       S(p, 'uSplat', 1, world.ts); S(p, 'uHeight', 2, world.th);
       U(p, 'uHp', world.hp); U(p, 'uTerr', e.terr);
       if (p.u.uG) gl.uniform3fv(p.u.uG, e.ground);
+      if (p.u.uCoat) { const l = HM.turf.look(world.d.id); gl.uniform4fv(p.u.uCoat, l.coats); gl.uniform4fv(p.u.uMean, l.means); U(p, 'uFine', R.tier === 'low' ? 0 : 1); if (R.tier === 'low') U(p, 'uTread', 0, 0, 0, 0); else U(p, 'uTread', ...field.tread(world.d.id)); S(p, 'uPrint', 12, field.prints() || T.black); gl.uniform3fv(p.u.uTint, l.tints); U(p, 'uStrew', ...l.strew); U(p, 'uWet', ...l.wet); U(p, 'uTip', e.tip); }
       if (p.u.uLand) U(p, 'uLand', e.land); if (p.u.uCliff) U(p, 'uCliff', e.cliff);
       U(p, 'uSkyTop', e.skyTop); U(p, 'uSkyMid', e.skyMid); U(p, 'uSkyP', e.skyP);
       U(p, 'uCloud', e.cloud); U(p, 'uCloudLit', e.cloudLit); U(p, 'uCloudDark', e.cloudDark);
@@ -506,17 +497,10 @@
     const zoom = M.clamp(1.05 / cam.fov, 1, 6);
     sortVeg(pl, ex, ez, refl ? .5 : q.lod * zoom, !refl);
     drawVeg(vp, ex, ey, ez, false); drawVeg(vp, ex, ey, ez, false, false, true);
+    if (!refl) field.draw(vp, pl, cam, world.d, R.tier, H, [Vm[0], Vm[8]], v.push);
     p = use('terrain', vp, ex, ey, ez);
     for (const c of world.chunks) if (m4.inside(pl, c.x, c.y, c.z, c.r)) { gl.bindVertexArray(c.m.vao); gl.drawElements(gl.TRIANGLES, c.m.n, c.m.t, 0); count(c.m.n); }
     drawVeg(vp, ex, ey, ez, true, !refl && !!fbo.ms);
-    if (!refl && e.grass) {
-      p = use('grass', vp, ex, ey, ez);
-      U(p, 'uGrass', e.grass); U(p, 'uTip', e.tip);
-      gl.disable(gl.CULL_FACE);
-      const n = Math.round(grassN * (e.grassK || 1));
-      gl.bindVertexArray(grass.iv); gl.drawElementsInstanced(gl.TRIANGLES, grass.n, grass.t, 0, n); count(grass.n, n);
-      gl.enable(gl.CULL_FACE);
-    }
     p = use('back', vp, ex, ey, ez);
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(world.back.vao); gl.drawElements(gl.TRIANGLES, world.back.n, world.back.t, 0); count(world.back.n);
@@ -579,6 +563,7 @@
       gl.frontFace(gl.CCW);
     }
 
+    if (R.tier !== 'low') { gl.activeTexture(gl.TEXTURE12); field.tend(world.d, cam); }
     /* main pass */
     const main = fbo.ms || fbo.res;
     gl.bindFramebuffer(gl.FRAMEBUFFER, main.f);
@@ -596,7 +581,7 @@
     if (world.d.hasWater) {
       const p = use('water', VP, cam.x, cam.y, cam.z);
       S(p, 'uRefl', 5, mirror ? fbo.m.t : T.black);
-      U(p, 'uWat', mirror ? 1 : 0, e.lava ? 2 : e.ice ? 1 : 0, e.clarity || .9, asp); U(p, 'uSpring', e.spring);
+      U(p, 'uWat', mirror ? 1 : 0, e.lava ? 2 : e.ice ? 1 : 0, e.clarity || .9, asp); U(p, 'uSpring', e.spring); U(p, 'uWeed', ...(HM.turf.look(world.d.id).water || [0, 1]));
       U(p, 'uShal', e.shallow); U(p, 'uDeep', e.deep); U(p, 'uRes', W, H);
       gl.disable(gl.CULL_FACE);
       if (!e.ice && !e.lava) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
